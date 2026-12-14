@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مهندس التركيبات الكيميائية</title>
+<meta name="claude:search" content="تطبيق عربي للمهندسين الكيميائيين لتصميم تركيبات الأسمدة ومستحضرات التجميل والمنظفات، يشمل فحص الكيمياء والتوافق وحاسبة التشغيلات والتكلفة وخزنة التركيبات.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{background:#0b1114;color:#dfe7e3;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;margin:0}
+.panel{background:#121c20;border:1px solid #1f2e33;border-radius:10px}
+.inp{background:#0b1114;border:1px solid #2a3d43;border-radius:8px;color:#dfe7e3;padding:8px 10px;width:100%}
+.inp:focus,button:focus-visible,select:focus-visible{outline:2px solid #e9b949;outline-offset:2px}
+.btn{background:#e9b949;color:#0b1114;font-weight:700;border-radius:8px;padding:9px 14px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn2{border:1px solid #2a3d43;border-radius:8px;padding:6px 10px;color:#dfe7e3;display:inline-flex;align-items:center;gap:6px}
+.btn:disabled,.btn2:disabled{opacity:.5}
+.chip-on{background:#e9b949;color:#0b1114;border-color:#e9b949}
+.tbl{width:100%;border-collapse:collapse;font-size:14px}
+.tbl th,.tbl td{padding:6px;border-bottom:1px solid #1f2e33;text-align:right;vertical-align:top}
+@media print{
+  body{background:#fff;color:#000}
+  .noprint{display:none!important}
+  .panel{background:#fff;border:1px solid #999;color:#000}
+  .printable{display:block!important}
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect}=React;
+
+const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+
+/* Lucide-style icons (stroke icons drawn inline, no external dependency) */
+const ICONS={
+  flask:"M10 2v7.31M14 9.3V2M8.5 2h7M14 9.3a6.5 6.5 0 1 1-4 0M5.52 16h12.96",
+  beaker:"M4.5 3h15M6 3v16a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3M6 14h12",
+  leaf:"M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10ZM2 21c0-3 1.9-5.4 5.1-6C9.5 14.5 12 13 13 12",
+  sparkles:"M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9ZM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z",
+  copy:"M8 4h12v12H8zM16 16v2H4V6h2",
+  printer:"M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v8H6z",
+  save:"M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8",
+  trash:"M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6",
+  plus:"M12 5v14M5 12h14",
+  alert:"M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0ZM12 9v4M12 17h.01",
+  check:"M20 6L9 17l-5-5",
+  shield:"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
+  key:"M15 7a4 4 0 1 1-6.9 2.8L3 16v3h3l1-1v-2h2l1.5-1.5A4 4 0 0 1 15 7zM16.5 7.5h.01",
+  clock:"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2",
+  search:"M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM21 21l-4.35-4.35",
+  layers:"M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
+  archive:"M21 8v13H3V8M1 3h22v5H1zM10 12h4",
+  info:"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01",
+  thermo:"M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"
+};
+const Icon=({name,size=18})=>(
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{flexShrink:0}}>
+    <path d={ICONS[name]}/>
+  </svg>
+);
+
+const SECTORS=[["fert","أسمدة ومخصبات","leaf"],["cosm","مستحضرات تجميل","sparkles"],["clean","منظفات صناعية","beaker"],["gen","كيمياء عامة","flask"]];
+const SIZES=[[1,"1 لتر عينة"],[2,"2 لتر تجربة"],[200,"200 لتر إنتاج"],[1000,"1000 لتر"]];
+const MATS=["حامض الفوسفوريك","نترات الكالسيوم","يوريا","حامض الستريك","تكسابون","كمبرلان","جليوكسيليك","تيلوز","هيدروكسيد البوتاسيوم","MKP"];
+const VERDICT={safe:["متوافق","#6fd3a8"],risky:["يحتاج شروطاً","#e9b949"],danger:["خطر ترسيب أو تفاعل","#e5604f"],unknown:["غير معروف","#8aa0a6"]};
+const LEVEL={ok:"#6fd3a8",warn:"#e9b949",danger:"#e5604f"};
+
+const SYS=`أنت كبير المهندسين الكيميائيين ومطور التركيبات الصناعية. قواعد صارمة: مجموع النسب 100% بالضبط. اذكر الاسم التجاري المتداول في السوق المصري بجانب الاسم العلمي (INCI/IUPAC). لا تجامل في الأخطاء الكيميائية الخطيرة، وصحّحها فوراً. قدم بدائل عملية متوفرة في السوق. أعد JSON فقط بدون أي نص قبله أو بعده بهذا الشكل:
+{"title":"","audit":[{"level":"ok|warn|danger","text":""}],"formula":[{"name":"","inci":"","pct":0,"func":"","price":0}],"sop":[{"step":"","temp":"","speed":"","wait":""}],"qc":{"ph":"","density":"","ppe":[""],"warnings":[""]}}
+السعر price بالجنيه المصري للكيلو وهو تقديري.`;
+const SYS_COMPAT=`أنت خبير توافق كيميائي. أجب JSON فقط بدون أي نص آخر: {"verdict":"safe|risky|danger","condition":"شرط الخلط الآمن وترتيب الإضافة أو الـ pH","reason":"السبب الكيميائي","alternative":"بديل متوفر في السوق المصري إن لزم"}`;
+
+async function askAI(provider,key,instr,userText){
+  const text=instr+"\n\n"+userText;
+  let raw;
+  if(provider==="gemini"){
+    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text}]}]})});
+    const j=await r.json();
+    if(!r.ok) throw new Error((j.error&&j.error.message)||"فشل الاتصال بـ Gemini، تأكد من المفتاح.");
+    raw=j.candidates[0].content.parts.map(p=>p.text).join("");
+  }else{
+    const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:4000,messages:[{role:"user",content:text}]})});
+    const j=await r.json();
+    if(!r.ok) throw new Error((j.error&&j.error.message)||"فشل الاتصال بـ Claude، تأكد من المفتاح.");
+    raw=j.content.filter(b=>b.type==="text").map(b=>b.text).join("");
+  }
+  const s=raw.indexOf("{"),e=raw.lastIndexOf("}");
+  if(s<0||e<0) throw new Error("لم يصل رد بصيغة صحيحة، حاول مرة أخرى.");
+  return JSON.parse(raw.slice(s,e+1));
+}
+
+const F=a=>a.map(([name,inci,pct,func,price])=>({name,inci,pct,func,price}));
+const COMPAT=[
+  {a:["نترات الكالسيوم","calcium nitrate"],b:["فوسفات","phosphate","MKP","فوسفوريك","phosphoric","كبريتات","sulfate"],v:"danger",t:"يحدث ترسيب فوري لفوسفات أو كبريتات الكالسيوم (جبس). لا تخلطهما في محلول مركز؛ استخدم مصدر فوسفور غير كالسيومي."},
+  {a:["فوسفوريك","phosphoric"],b:["KOH","هيدروكسيد البوتاسيوم","potassium hydroxide"],v:"safe",t:"تفاعل تعادل طارد للحرارة. أضف الحمض إلى الماء أولاً ثم القلوي ببطء مع التبريد، وراقب الـ pH حتى الهدف."},
+  {a:["تكسابون","texapon","SLES"],b:["كمبرلان","comperlan","cocamide"],v:"safe",t:"متوافقان. أضف الكوكاميد بعد ذوبان السيرفكتانت الأساسي في الماء وقبل الإضافات الحساسة للكهارل."},
+  {a:["ستريك","citric"],b:["جليوكسيليك","glyoxylic"],v:"risky",t:"الجليوكسيليك حساس للحموضة العالية؛ اضبط الـ pH بين 4 و5 وأضف الحمض ببطء مع التقليب."},
+  {a:["يوريا","urea"],b:["نترات الكالسيوم","calcium nitrate"],v:"risky",t:"مزيج يحتاج تبريداً وقد يتكتل عند التركيز العالي. أذب كل مادة في ماء دافئ منفصلاً ثم امزج."}
+];
+const findPair=(x,y)=>{
+  const lx=x.toLowerCase(),ly=y.toLowerCase();
+  const hit=(list,s)=>list.some(k=>s.includes(k.toLowerCase()));
+  return COMPAT.find(p=>(hit(p.a,lx)&&hit(p.b,ly))||(hit(p.a,ly)&&hit(p.b,lx)));
+};
+
+/* Demo library: realistic presets, each with full analysis (sums = 100%) */
+const DEMOS=[
+{id:"f1",sec:"fert",name:"سماد عالي الفوسفور للتجذير",d:{title:"محلول تجذير عالي الفوسفور",
+  audit:[{level:"ok",text:"MKP واليوريا و Fe-EDTA متوافقة في وسط حمضي خفيف (pH 3.8 – 4.5)."},{level:"warn",text:"لا تضف نترات الكالسيوم إلى هذه التركيبة، فستترسب فوسفات الكالسيوم فوراً."}],
+  formula:F([["ماء منزوع الأيونات","Water",70,"وسيط",0],["فوسفات أحادي البوتاسيوم (MKP 0-52-34)","Potassium dihydrogen phosphate",15,"مصدر P و K",210],["يوريا (46% N)","Urea",8,"مصدر N",25],["مستخلص أعشاب بحرية","Ascophyllum nodosum extract",5,"منشط نمو",140],["حامض الستريك","Citric acid",1.5,"ضابط pH ومخلب",60],["حديد مخلبي EDTA (Fe-EDTA 13%)","Iron EDTA",0.5,"مصدر حديد",320]]),
+  sop:[{step:"املأ الوعاء بـ 80% من الماء المنزوع الأيونات",temp:"25–30°م",speed:"بطيئة",wait:"—"},{step:"أضف حمض الستريك وقلّب حتى الذوبان الكامل",temp:"30°م",speed:"متوسطة",wait:"3 دقائق"},{step:"أضف MKP ببطء على شكل تيار رفيع",temp:"أقل من 35°م",speed:"متوسطة",wait:"10 دقائق"},{step:"أضف اليوريا وانتظر الذوبان (ماصة للحرارة)",temp:"أقل من 30°م",speed:"متوسطة",wait:"5 دقائق"},{step:"أضف Fe-EDTA ومستخلص الأعشاب البحرية",temp:"أقل من 30°م",speed:"بطيئة",wait:"5 دقائق"},{step:"أكمل الحجم بالماء المتبقي وراقب الـ pH",temp:"25°م",speed:"بطيئة",wait:"10 دقائق قبل التعبئة"}],
+  qc:{ph:"3.8 – 4.5",density:"≈ 1.18 g/mL",ppe:["نظارة واقية","قفازات نيتريل","كمامة عند فتح أكياس اليوريا"],warnings:["MKP يتكتل عند الإضافة السريعة","الماء البارد يبطئ ذوبان اليوريا"]}}},
+{id:"f2",sec:"fert",name:"فوسفيت البوتاسيوم (وقاية ورش ورقي)",d:{title:"محلول فوسفيت بوتاسيوم للرش الورقي",
+  audit:[{level:"ok",text:"فوسفيت البوتاسيوم متوافق مع معظم الأسمدة الورقية عند التركيز المعتاد."},{level:"warn",text:"تجنب خلطه مع نترات الكالسيوم بتركيز عالٍ، وأضف الكالسيوم في خزان منفصل."}],
+  formula:F([["ماء منزوع الأيونات","Water",68.5,"وسيط",0],["محلول فوسفيت البوتاسيوم 50%","Potassium phosphite solution",30,"مصدر P و K للوقاية",120],["مبلل غير أيوني (Non-ionic wetter)","Alcohol ethoxylate",1,"خفض التوتر السطحي",90],["حامض الستريك","Citric acid",0.5,"ضابط pH",60]]),
+  sop:[{step:"املأ الماء إلى 70% من الحجم",temp:"25°م",speed:"متوسطة",wait:"—"},{step:"أضف المبلل وقلّب حتى التجانس",temp:"25°م",speed:"متوسطة",wait:"3 دقائق"},{step:"أضف فوسفيت البوتاسيوم ببطء",temp:"أقل من 30°م",speed:"متوسطة",wait:"5 دقائق"},{step:"أضف حمض الستريك واضبط الـ pH ثم أكمل الحجم",temp:"25°م",speed:"بطيئة",wait:"5 دقائق"}],
+  qc:{ph:"5.0 – 6.0",density:"≈ 1.15 g/mL",ppe:["نظارة واقية","قفازات"],warnings:["لا تخلط مع مبيدات نحاسية دون اختبار توافق","استخدم عبوة بلاستيك مقاومة للمحاليل الحمضية"]}}},
+{id:"f3",sec:"fert",name:"سماد ورقي كالسيوم وبورون (خالٍ من الفوسفات)",d:{title:"سماد ورقي كالسيوم وبورون",
+  audit:[{level:"danger",text:"لا تضف أي فوسفات أو كبريتات إلى هذه التركيبة، فستترسب فوراً مع الكالسيوم."},{level:"ok",text:"البورون بتركيز منخفض متوافق مع نترات الكالسيوم ويتحمله النبات بأمان."}],
+  formula:F([["ماء منزوع الأيونات","Water",85,"وسيط",0],["نترات الكالسيوم (15.5% Ca)","Calcium nitrate",12,"مصدر Ca و N",35],["حمض البوريك","Boric acid",0.7,"مصدر B",110],["مستخلص أعشاب بحرية","Ascophyllum nodosum extract",2.3,"منشط نمو",140]]),
+  sop:[{step:"املأ الماء وسخّنه قليلاً لتسريع الذوبان",temp:"30–35°م",speed:"متوسطة",wait:"—"},{step:"أذب حمض البوريك كاملاً قبل أي إضافة أخرى",temp:"35°م",speed:"متوسطة",wait:"10 دقائق"},{step:"أضف نترات الكالسيوم ببطء مع التقليب",temp:"أقل من 35°م",speed:"متوسطة",wait:"10 دقائق"},{step:"أضف مستخلص الأعشاب وأكمل الحجم",temp:"25°م",speed:"بطيئة",wait:"5 دقائق"}],
+  qc:{ph:"4.5 – 5.5",density:"≈ 1.19 g/mL",ppe:["نظارة واقية","قفازات","كمامة عند التعامل مع البودرة"],warnings:["البورون سام بالجرعات العالية، التزم بالنسبة المحددة","لا تخزن مع مواد فوسفاتية"]}}},
+{id:"c1",sec:"cosm",name:"شامبو خالٍ من السلفات بالبروتين",d:{title:"شامبو خالٍ من السلفات بالبروتين",
+  audit:[{level:"ok",text:"CAPB و Decyl Glucoside نظام منظف لطيف ومتوافق مع بعضهما."},{level:"warn",text:"اضبط الـ pH بين 5.0 و5.5، وأضف حمض الستريك في النهاية لتجنب ترسيب البروتين."}],
+  formula:F([["ماء","Aqua",74.5,"وسيط",0],["كوكاميدوبروبيل بيتين (CAPB)","Cocamidopropyl Betaine",12,"منظف رغوي",95],["ديسيل جلوكوسيد","Decyl Glucoside",8,"منظف لطيف",160],["جلسرين","Glycerin",2,"مرطب",70],["كيراتين متحلل","Hydrolyzed Keratin",1,"ترميم الشعر",480],["فينوكسي إيثانول","Phenoxyethanol",0.8,"حافظ",260],["كلوريد الصوديوم","Sodium Chloride",0.7,"مُعدّل اللزوجة",15],["حامض الستريك","Citric Acid",0.5,"ضابط pH",60],["عطر","Fragrance",0.5,"عطر",300]]),
+  sop:[{step:"املأ الماء وسخّنه إلى حرارة الإذابة",temp:"40–45°م",speed:"متوسطة",wait:"—"},{step:"أضف الجلسرين والكيراتين وقلّب حتى الشفافية",temp:"40°م",speed:"متوسطة",wait:"5 دقائق"},{step:"أضف CAPB ثم Decyl Glucoside ببطء لتجنب الرغوة",temp:"أقل من 40°م",speed:"بطيئة",wait:"10 دقائق"},{step:"أضف الحافظ والعطر بعد التبريد",temp:"أقل من 35°م",speed:"بطيئة",wait:"5 دقائق"},{step:"أضف ملح الصوديوم تدريجياً لضبط اللزوجة",temp:"25–30°م",speed:"بطيئة",wait:"10 دقائق"},{step:"اضبط الـ pH بحمض الستريك واختبر",temp:"25°م",speed:"بطيئة",wait:"10 دقائق"}],
+  qc:{ph:"5.0 – 5.5",density:"≈ 1.02 g/mL",ppe:["نظارة واقية","قفازات"],warnings:["لا تزد الملح كثيراً فيعكر المنتج","الحافظ يُضاف تحت 40°م"]}}},
+{id:"c2",sec:"cosm",name:"كريم مرطب ومرمم للشعر (Leave-in)",d:{title:"كريم مرطب ومرمم للشعر",
+  audit:[{level:"ok",text:"نظام مستحلب زيت في ماء مستقر، ولا توجد مواد قلوية حادة في التركيبة."},{level:"warn",text:"الـ BTMS كاتيوني؛ لا تضفه مع منظفات أنيونية قوية في نفس الوعاء."}],
+  formula:F([["ماء منزوع الأيونات","Aqua",85,"وسيط",0],["كحول سيتيل ستيرايل (Cetearyl Alcohol)","Cetearyl Alcohol",4,"مُثخّن وزيتي",110],["جليسيريل ستيرات","Glyceryl Stearate",2,"مستحلب",130],["بيهينترايموتونيوم ميثوسلفات (BTMS)","Behentrimonium Methosulfate",3,"مُلطّف للشعر",180],["جلسرين","Glycerin",3,"مرطب",70],["بانثينول (فيتامين B5)","Panthenol",1,"ترطيب وترميم",150],["فينوكسي إيثانول + إيثيل هيكسيل غليسيرين","Phenoxyethanol, Ethylhexylglycerin",1,"حافظ",260],["حامض الستريك","Citric Acid",0.5,"ضابط pH",60],["عطر","Fragrance",0.5,"عطر",300]]),
+  sop:[{step:"سخّن الماء والجلسرين والبانثينول إلى حرارة الإذابة",temp:"70–75°م",speed:"متوسطة",wait:"—"},{step:"سخّن الزيتية (الكحول والجليسيريل) في وعاء منفصل حتى الذوبان",temp:"70–75°م",speed:"بطيئة",wait:"10 دقائق"},{step:"أضف الزيتية إلى المائية ببطء مع التقليب والتجانس",temp:"70°م",speed:"عالية ثم متوسطة",wait:"5 دقائق"},{step:"أضف BTMS وقلّب حتى التجانس التام",temp:"أقل من 65°م",speed:"متوسطة",wait:"10 دقائق"},{step:"برّد إلى أقل من 35°م ثم أضف الحافظ والعطر وحمض الستريك",temp:"أقل من 35°م",speed:"بطيئة",wait:"10 دقائق"}],
+  qc:{ph:"4.5 – 5.0",density:"≈ 0.98 g/mL",ppe:["نظارة واقية","قفازات"],warnings:["خطر حروق بخار عند التسخين، استخدم حماماً مائياً","اختبر الثبات بعد 24 ساعة في الحرارة والتبريد"]}}},
+{id:"k1",sec:"clean",name:"منظف قلوي معتدل للدهون الصناعية",d:{title:"منظف قلوي معتدل للدهون الصناعية",
+  audit:[{level:"warn",text:"كربونات الصوديوم ترفع الـ pH إلى نحو 11، لذا لا تستخدم أوعية ألومنيوم أو زنك."},{level:"ok",text:"LAS وكربونات الصوديوم وكحول الإيثوكسيلات متوافقة."}],
+  formula:F([["ماء","Aqua",86,"وسيط",0],["ألكيل بنزين سلفونات (LAS)","Sodium Dodecylbenzene Sulfonate",8,"منظف أساسي",70],["كربونات الصوديوم (صودا غسيل)","Sodium Carbonate",4,"قلوي",25],["كحول إيثوكسيلات (C12-14, 7EO)","Alcohol Ethoxylate",2,"منظف غير أيوني",110]]),
+  sop:[{step:"املأ الماء إلى 70% من الحجم",temp:"25–30°م",speed:"متوسطة",wait:"—"},{step:"أضف كربونات الصوديوم وقلّب حتى الذوبان",temp:"30–35°م",speed:"متوسطة",wait:"5 دقائق"},{step:"أضف LAS ببطء مع التقليب المستمر",temp:"أقل من 40°م",speed:"متوسطة",wait:"10 دقائق"},{step:"أضف كحول الإيثوكسيلات وأكمل الحجم",temp:"25°م",speed:"بطيئة",wait:"10 دقائق"}],
+  qc:{ph:"10.5 – 11.2",density:"≈ 1.04 g/mL",ppe:["نظارة واقية","قفازات مقاومة للقلويات","واقي وجه عند التعبئة"],warnings:["الكربونات تتفاعل بفوران خفيف","تجنب الخلط مع أي حمض مركز"]}}},
+{id:"g1",sec:"gen",name:"محلول تنظيف زجاج بالكحول",d:{title:"محلول تنظيف زجاج بالكحول",
+  audit:[{level:"ok",text:"تركيبة بسيطة ومستقرة، لا توجد تعارضات أيونية."},{level:"warn",text:"الكحول قابل للاشتعال؛ ابعد التعبئة عن أي مصدر لهب."}],
+  formula:F([["ماء منزوع الأيونات","Water",95,"وسيط",0],["أيزوبروبيل كحول (IPA)","Propan-2-ol",5,"مذيب",90]]),
+  sop:[{step:"ضع الماء في الوعاء النظيف",temp:"25°م",speed:"بطيئة",wait:"—"},{step:"أضف الكحول ببطء وقلّب",temp:"25°م",speed:"متوسطة",wait:"3 دقائق"},{step:"عبّئ في عبوة مقاومة للكحول",temp:"25°م",speed:"—",wait:"—"}],
+  qc:{ph:"6.5 – 7.5",density:"≈ 0.99 g/mL",ppe:["نظارة واقية","قفازات"],warnings:["قابل للاشتعال","تجنب الاستنشاق المكثف"]}}}
+];
+
+function Card({title,icon,children,className=""}){
+  return <section className={"panel p-4 mb-3 "+className}>
+    <h3 className="font-bold text-[#e9b949] mb-3 flex items-center gap-2">{icon&&<Icon name={icon}/>}{title}</h3>
+    {children}
+  </section>;
+}
+
+function formatText(res){
+  const kg=res.size;
+  const lines=[res.title,"",
+    "— التركيبة ("+kg+" كجم/لتر تقريباً) —"];
+  res.formula.forEach(r=>lines.push(r.name+" ("+r.inci+") | "+r.pct+"% | "+Math.round(r.pct/100*kg*1000)+" جم | "+r.func));
+  lines.push("","— خطوات الخلط —");
+  res.sop.forEach((s,i)=>lines.push((i+1)+". "+s.step+" | حرارة: "+s.temp+" | تقليب: "+s.speed+" | انتظار: "+s.wait));
+  lines.push("","— الجودة والسلامة —","pH: "+res.qc.ph,"الكثافة: "+res.qc.density,"PPE: "+res.qc.ppe.join("، "));
+  res.qc.warnings.forEach(w=>lines.push("تحذير: "+w));
+  return lines.join("\n");
+}
+async function copyText(txt){
+  try{ await navigator.clipboard.writeText(txt); return true; }
+  catch(e){
+    try{const t=document.createElement("textarea");t.value=txt;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();return true;}catch(e2){return false;}
+  }
+}
+
+function Result({res,onCopy,onSave,demo}){
+  const total=res.formula.reduce((a,r)=>a+Number(r.pct),0);
+  const ok=Math.abs(total-100)<0.01;
+  const kg=res.size;
+  return <div className="printable">
+    {demo&&<div className="panel p-3 mb-3 text-sm text-[#e9b949] flex gap-2"><Icon name="info"/>تركيبة نموذجية للشرح، وليست معتمدة للتصنيع قبل اختبار معملي.</div>}
+    <Card title={"الفحص والتصحيح الكيميائي: "+res.title} icon="shield">
+      {res.audit.map((a,i)=><p key={i} className="text-sm mb-2 pr-3" style={{borderRight:"3px solid "+(LEVEL[a.level]||"#8aa0a6")}}>{a.text}</p>)}
+    </Card>
+    <Card title="جدول التركيبة" icon="layers">
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr><th>الخامة (تجاري + علمي)</th><th>%</th><th>جرام / مل</th><th>الوظيفة</th></tr></thead>
+          <tbody>{res.formula.map((r,i)=><tr key={i}>
+            <td><b>{r.name}</b><div className="text-xs text-[#8aa0a6]">{r.inci}</div></td>
+            <td>{r.pct}</td>
+            <td>{Math.round(r.pct/100*kg*1000).toLocaleString("ar-EG")}</td>
+            <td>{r.func}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <p className="text-sm mt-3 flex items-center gap-2" style={{color:ok?"#6fd3a8":"#e5604f"}}><Icon name={ok?"check":"alert"} size={16}/>المجموع: {total.toFixed(2)}% {ok?"مطابق":"يجب أن يكون 100%"}</p>
+      <p className="text-xs text-[#8aa0a6]">الوزن بالمليلتر يساوي الجرام تقريباً عند كثافة 1 كجم/لتر؛ عدّل حسب الكثافة الفعلية.</p>
+    </Card>
+    <Card title="بروتوكول الخلط" icon="beaker">
+      <ol className="list-decimal pr-5 text-sm space-y-2">
+        {res.sop.map((s,i)=><li key={i}>{s.step}<div className="text-xs text-[#8aa0a6]">حرارة: {s.temp} · تقليب: {s.speed} · انتظار: {s.wait}</div></li>)}
+      </ol>
+    </Card>
+    <Card title="الجودة والسلامة" icon="thermo">
+      <p className="text-sm mb-1">الـ pH المستهدف: <b>{res.qc.ph}</b></p>
+      <p className="text-sm mb-2">الكثافة المتوقعة: <b>{res.qc.density}</b></p>
+      <p className="text-sm mb-1">معدات الوقاية (PPE): {res.qc.ppe.join("، ")}</p>
+      <ul className="list-disc pr-5 text-sm text-[#e9b949]">{res.qc.warnings.map((w,i)=><li key={i}>{w}</li>)}</ul>
+    </Card>
+    {(onCopy||onSave)&&<div className="flex flex-wrap gap-2 noprint">
+      {onCopy&&<button className="btn2" onClick={onCopy}><Icon name="copy" size={16}/>نسخ التركيبة والـ SOP</button>}
+      {onCopy&&<button className="btn2" onClick={()=>window.print()}><Icon name="printer" size={16}/>طباعة / حفظ PDF</button>}
+      {onSave&&<button className="btn" onClick={onSave}><Icon name="save" size={16}/>احفظ في الخزنة</button>}
+    </div>}
+  </div>;
+}
+
+function Lab({demo,provider,apiKey,onSave,toast}){
+  const [sector,setSector]=useState("fert");
+  const [size,setSize]=useState(2);
+  const [preset,setPreset]=useState("f1");
+  const [query,setQuery]=useState("");
+  const [res,setRes]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState("");
+
+  const presets=DEMOS.filter(d=>d.sec===sector);
+  useEffect(()=>{ if(!presets.find(p=>p.id===preset)) setPreset(presets[0].id); },[sector]);
+
+  async function run(){
+    setErr("");
+    if(demo){
+      const p=DEMOS.find(x=>x.id===preset)||presets[0];
+      setRes({...JSON.parse(JSON.stringify(p.d)),sector,size});
+      return;
+    }
+    if(!apiKey.trim()){setErr("أدخل مفتاح API أولاً، أو فعّل وضع المعاينة.");return;}
+    if(!query.trim()){setErr("اكتب طلبك أو تركيبتك أولاً.");return;}
+    setBusy(true);
+    try{
+      const data=await askAI(provider,apiKey,SYS,"القطاع: "+SECTORS.find(s=>s[0]===sector)[1]+"\nحجم التشغيلة: "+size+" لتر (تُعامل كيلوجرام بكثافة 1)\nالطلب: "+query);
+      setRes({...data,sector,size});
+    }catch(e){
+      setErr(e instanceof TypeError?"تعذّر الاتصال بالـ API من هذه الصفحة. هذا غالباً بسبب بيئة المعاينة. ارفع الملف على GitHub Pages أو Vercel وجرّب من هناك.":(e.message||"حدث خطأ غير متوقع"));
+    }
+    setBusy(false);
+  }
+
+  return <div>
+    <Card title="القطاع" icon="layers">
+      <div className="flex flex-wrap gap-2">
+        {SECTORS.map(([k,n,ic])=><button key={k} onClick={()=>setSector(k)} className={"btn2 "+(sector===k?"chip-on":"")}><Icon name={ic} size={16}/>{n}</button>)}
+      </div>
+    </Card>
+    <Card title="حجم التشغيلة" icon="beaker">
+      <div className="flex flex-wrap gap-2 mb-3">
+        {SIZES.map(([v,n])=><button key={v} onClick={()=>setSize(v)} className={"btn2 "+(size===v?"chip-on":"")}>{n}</button>)}
+      </div>
+      <input type="number" min="0.1" step="0.1" className="inp" value={size} onChange={e=>setSize(Number(e.target.value)||0)} aria-label="حجم التشغيلة"/>
+    </Card>
+    <Card title="الطلب" icon="flask">
+      {demo?<>
+        <label className="text-sm block mb-1">اختر تركيبة جاهزة</label>
+        <select className="inp mb-2" value={preset} onChange={e=>setPreset(e.target.value)}>
+          {presets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+        <p className="text-xs text-[#8aa0a6]">وضع المعاينة مفعّل: التحليل من مكتبة تركيبات جاهزة بدون استخدام API.</p>
+      </>:<>
+        <textarea className="inp" rows={3} placeholder="مثال: سماد عالي الفوسفور للتجذير، أو الصق تركيبتك ونسبها لمراجعتها" value={query} onChange={e=>setQuery(e.target.value)}/>
+      </>}
+      {err&&<p className="text-[#e5604f] text-sm mt-2 flex gap-2"><Icon name="alert" size={16}/>{err}</p>}
+      <button className="btn mt-3 w-full" onClick={run} disabled={busy}><Icon name="sparkles" size={16}/>{busy?"جاري التحليل...":"حلّل التركيبة"}</button>
+    </Card>
+    {res&&<Result res={res} demo={demo}
+      onCopy={async()=>{const ok=await copyText(formatText(res));toast(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ، انسخ يدوياً");}}
+      onSave={()=>{onSave(res);toast("تم الحفظ في الخزنة");}}/>}
+  </div>;
+}
+
+function Compat({demo,provider,apiKey}){
+  const [a,setA]=useState("");
+  const [b,setB]=useState("");
+  const [out,setOut]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState("");
+
+  async function check(){
+    setErr("");setOut(null);
+    if(!a.trim()||!b.trim()){setErr("اختر أو اكتب مادتين على الأقل.");return;}
+    const hit=findPair(a,b);
+    if(hit){setOut({v:hit.v,t:hit.t,src:"قاعدة البيانات المدمجة"});return;}
+    if(demo){setOut({v:"unknown",t:"هذا الزوج غير موجود في قاعدة البيانات المدمجة. عطّل وضع المعاينة واستخدم الذكاء الاصطناعي للفحص الكامل.",src:""});return;}
+    if(!apiKey.trim()){setErr("أدخل مفتاح API للفحص بالذكاء الاصطناعي.");return;}
+    setBusy(true);
+    try{
+      const j=await askAI(provider,apiKey,SYS_COMPAT,"المادة الأولى: "+a+"\nالمادة الثانية: "+b);
+      setOut({v:j.verdict in VERDICT?j.verdict:"unknown",t:[j.reason,j.condition&&("شرط الخلط: "+j.condition),j.alternative&&("بديل: "+j.alternative)].filter(Boolean).join(" — "),src:"الذكاء الاصطناعي"});
+    }catch(e){setErr(e instanceof TypeError?"تعذّر الاتصال بالـ API من هذه الصفحة، ارفعها على GitHub Pages أو Vercel.":(e.message||"حدث خطأ"));}
+    setBusy(false);
+  }
+
+  const pick=m=>{ if(!a) setA(m); else if(!b) setB(m); else {setA(m);setB("");} };
+
+  return <div>
+    <Card title="اختر المواد" icon="search">
+      <div className="flex flex-wrap gap-2 mb-3">
+        {MATS.map(m=><button key={m} onClick={()=>pick(m)} className="btn2 text-sm">{m}</button>)}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <input className="inp" placeholder="المادة الأولى" value={a} onChange={e=>setA(e.target.value)}/>
+        <input className="inp" placeholder="المادة الثانية" value={b} onChange={e=>setB(e.target.value)}/>
+      </div>
+      {err&&<p className="text-[#e5604f] text-sm mt-2">{err}</p>}
+      <button className="btn w-full mt-3" onClick={check} disabled={busy}><Icon name="search" size={16}/>{busy?"جاري الفحص...":"افحص التوافق"}</button>
+    </Card>
+    {out&&<Card title="النتيجة" icon="shield">
+      <p className="font-bold mb-2" style={{color:VERDICT[out.v][1]}}>{VERDICT[out.v][0]}</p>
+      <p className="text-sm">{out.t}</p>
+      {out.src&&<p className="text-xs text-[#8aa0a6] mt-2">المصدر: {out.src}</p>}
+    </Card>}
+  </div>;
+}
+
+function Costing(){
+  const [rows,setRows]=useState(()=>DEMOS[0].d.formula.map(r=>({name:r.name,pct:r.pct,price:r.price})));
+  const [batch,setBatch]=useState(200);
+  const kg=batch;
+  const total=rows.reduce((s,r)=>s+(Number(r.pct)/100*kg*Number(r.price)),0);
+  const pctSum=rows.reduce((s,r)=>s+Number(r.pct),0);
+  const upd=(i,k,v)=>setRows(rows.map((r,j)=>j===i?{...r,[k]:v}:r));
+
+  return <div>
+    <Card title="حجم التشغيلة" icon="beaker">
+      <div className="flex flex-wrap gap-2 mb-3">
+        {SIZES.map(([v,n])=><button key={v} onClick={()=>setBatch(v)} className={"btn2 "+(batch===v?"chip-on":"")}>{n}</button>)}
+      </div>
+      <input type="number" min="0.1" step="0.1" className="inp" value={batch} onChange={e=>setBatch(Number(e.target.value)||0)}/>
+    </Card>
+    <Card title="الخامات والأسعار (جنيه/كجم)" icon="layers">
+      <div className="overflow-x-auto">
+        <table className="tbl">
+          <thead><tr><th>الخامة</th><th>%</th><th>جرام</th><th>سعر/كجم</th><th>التكلفة</th></tr></thead>
+          <tbody>{rows.map((r,i)=><tr key={i}>
+            <td><input className="inp" value={r.name} onChange={e=>upd(i,"name",e.target.value)}/></td>
+            <td><input className="inp w-16" type="number" step="0.1" value={r.pct} onChange={e=>upd(i,"pct",e.target.value)}/></td>
+            <td>{Math.round(Number(r.pct)/100*kg*1000).toLocaleString("ar-EG")}</td>
+            <td><input className="inp w-20" type="number" value={r.price} onChange={e=>upd(i,"price",e.target.value)}/></td>
+            <td>{(Number(r.pct)/100*kg*Number(r.price)).toFixed(0)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <div className="flex gap-2 mt-3 flex-wrap">
+        <button className="btn2" onClick={()=>setRows([...rows,{name:"خامة جديدة",pct:0,price:0}])}><Icon name="plus" size={16}/>إضافة خامة</button>
+        <button className="btn2" onClick={()=>setRows(rows.slice(0,-1))} disabled={rows.length<=1}><Icon name="trash" size={16}/>حذف آخر خامة</button>
+      </div>
+      <p className="text-sm mt-3" style={{color:Math.abs(pctSum-100)<0.01?"#6fd3a8":"#e5604f"}}>مجموع النسب: {pctSum.toFixed(2)}%</p>
+    </Card>
+    <Card title="الإجمالي">
+      <p className="text-sm">التكلفة الإجمالية للتشغيلة: <b>{total.toLocaleString("ar-EG",{maximumFractionDigits:0})} ج.م</b></p>
+      <p className="text-sm">تكلفة الكيلو/اللتر: <b>{kg?(total/kg).toLocaleString("ar-EG",{maximumFractionDigits:2}):0} ج.م</b></p>
+      <p className="text-xs text-[#8aa0a6] mt-2">الأسعار تقديرية؛ عدّلها حسب مورّدك.</p>
+    </Card>
+    {batch>=200&&<div className="panel p-4 mb-3" style={{borderRight:"3px solid #e9b949"}}>
+      <p className="font-bold text-[#e9b949] mb-2 flex gap-2"><Icon name="alert"/>تنبيهات التكبير الصناعي</p>
+      <ul className="list-disc pr-5 text-sm space-y-1">
+        <li>زد زمن التقليب بعد كل إضافة، لأن البرميل الكبير يحتاج وقتاً أطول للتجانس.</li>
+        <li>راقب الحرارة الناتجة عن الخلط، وخطط لتبريد أو تسخين بالجاكيت بدل الاعتماد على الهواء.</li>
+        <li>أضف المواد الحساسة (الحافظ، العطر، الإنزيمات) بعد التبريد، وأعد قياس الـ pH في أكثر من نقطة.</li>
+        <li>نفّذ تشغيلة تجريبية بحجم 2 لتر أولاً وقارن النتيجة قبل الإنتاج.</li>
+      </ul>
+    </div>}
+  </div>;
+}
+
+function Vault({items,setItems,toast}){
+  const upd=(id,patch)=>setItems(items.map(it=>it.id===id?{...it,...patch}:it));
+  if(!items.length) return <div className="panel p-6 text-center text-[#8aa0a6] text-sm flex flex-col items-center gap-2"><Icon name="archive" size={28}/>الخزنة فارغة. احفظ تركيبة من تبويب المختبر لتظهر هنا.</div>;
+  return <div>
+    {items.map(it=><Card key={it.id} title={it.title} icon="archive">
+      <p className="text-xs text-[#8aa0a6] mb-2">{it.date} · {SECTORS.find(s=>s[0]===it.sector)[1]} · {it.size} لتر</p>
+      <label className="text-sm block mb-1">ملاحظات التجربة</label>
+      <textarea className="inp mb-3" rows={2} value={it.notes} placeholder="مثال: تمت التجربة على 2 لتر، اللون شفاف واللزوجة ممتازة" onChange={e=>upd(it.id,{notes:e.target.value})}/>
+      <div className="flex flex-wrap gap-2 noprint">
+        <button className="btn2" onClick={async()=>{const ok=await copyText(formatText(it));toast(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ");}}><Icon name="copy" size={16}/>نسخ</button>
+        <button className="btn2" onClick={()=>window.print()}><Icon name="printer" size={16}/>طباعة / PDF</button>
+        <button className="btn2 text-[#e5604f]" onClick={()=>setItems(items.filter(x=>x.id!==it.id))}><Icon name="trash" size={16}/>حذف</button>
+      </div>
+      <div className="printable hidden mt-4"><Result res={it} demo={false}/></div>
+    </Card>)}
+  </div>;
+}
+
+function App(){
+  const [tab,setTab]=useState("lab");
+  const [provider,setProvider]=useState(()=>ls("fv_provider","gemini"));
+  const [apiKey,setApiKey]=useState(()=>ls("fv_key",""));
+  const [demo,setDemo]=useState(()=>ls("fv_demo","1")==="1");
+  const [showKey,setShowKey]=useState(false);
+  const [toastMsg,setToastMsg]=useState("");
+  const [items,setItems]=useState(()=>{try{return JSON.parse(ls("fv_vault","[]"))}catch(e){return []}});
+  const inPreview=(()=>{try{return window.self!==window.top||/claude\.ai$/.test(location.hostname)}catch(e){return true}})();
+
+  useEffect(()=>{store("fv_provider",provider);store("fv_key",apiKey);store("fv_demo",demo?"1":"0");},[provider,apiKey,demo]);
+  useEffect(()=>{store("fv_vault",JSON.stringify(items));},[items]);
+  useEffect(()=>{ if(!toastMsg) return; const t=setTimeout(()=>setToastMsg(""),2200); return ()=>clearTimeout(t); },[toastMsg]);
+
+  const onSave=res=>setItems([{id:Date.now(),date:new Date().toLocaleDateString("ar-EG"),title:res.title,sector:res.sector,size:res.size,formula:res.formula,sop:res.sop,qc:res.qc,audit:res.audit,notes:""},...items]);
+
+  const TABS=[["lab","المختبر","flask"],["compat","التوافق","search"],["cost","التكلفة","layers"],["vault","الخزنة","archive"]];
+
+  return <div className="max-w-xl mx-auto p-3 pb-10">
+    <header className="flex items-center justify-between mb-3">
+      <h1 className="text-lg font-bold flex items-center gap-2"><Icon name="flask"/>مهندس التركيبات الكيميائية</h1>
+      <span className="text-xs text-[#8aa0a6]">Formulation Lab</span>
+    </header>
+
+    {inPreview&&<div className="panel p-3 mb-3 text-sm text-[#e5604f] flex gap-2 noprint"><Icon name="alert"/><span>أنت في بيئة معاينة تمنع طلبات الـ API المباشرة. وضع المعاينة التجريبية شغّال، أما الذكاء الاصطناعي فيشتغل بعد رفع الملف على GitHub Pages أو Vercel.</span></div>}
+
+    <section className="panel p-3 mb-3 noprint">
+      <div className="flex flex-wrap gap-2 items-center mb-2">
+        <select className="inp w-auto" value={provider} onChange={e=>setProvider(e.target.value)} aria-label="مزود الذكاء الاصطناعي">
+          <option value="gemini">Google Gemini</option>
+          <option value="claude">Anthropic Claude</option>
+        </select>
+        <button className={"btn2 "+(demo?"chip-on":"")} onClick={()=>setDemo(!demo)} aria-pressed={demo}><Icon name="sparkles" size={16}/>وضع المعاينة {demo?"مفعّل":"متوقف"}</button>
+      </div>
+      <div className="flex gap-2">
+        <div className="relative flex-1 flex items-center">
+          <span className="absolute right-3 text-[#8aa0a6]"><Icon name="key" size={16}/></span>
+          <input className="inp pr-9" type={showKey?"text":"password"} placeholder="API Key (يُحفظ في هذا المتصفح فقط)" value={apiKey} onChange={e=>setApiKey(e.target.value)}/>
+        </div>
+        <button className="btn2" onClick={()=>setShowKey(!showKey)}>{showKey?"إخفاء":"إظهار"}</button>
+      </div>
+    </section>
+
+    <nav className="grid grid-cols-4 gap-2 mb-3 noprint">
+      {TABS.map(([k,n,ic])=><button key={k} onClick={()=>setTab(k)} className={"btn2 text-sm justify-center "+(tab===k?"chip-on":"")} aria-current={tab===k}><Icon name={ic} size={16}/>{n}{k==="vault"&&items.length?" ("+items.length+")":""}</button>)}
+    </nav>
+
+    {tab==="lab"&&<Lab demo={demo} provider={provider} apiKey={apiKey} onSave={onSave} toast={setToastMsg}/>}
+    {tab==="compat"&&<Compat demo={demo} provider={provider} apiKey={apiKey}/>}
+    {tab==="cost"&&<Costing/>}
+    {tab==="vault"&&<Vault items={items} setItems={setItems} toast={setToastMsg}/>}
+
+    {toastMsg&&<div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 panel px-4 py-2 text-sm text-[#6fd3a8] noprint">{toastMsg}</div>}
+  </div>;
+}
+
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
