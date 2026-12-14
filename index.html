@@ -4,7 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>مهندس التركيبات الكيميائية</title>
-<meta name="claude:search" content="تطبيق عربي للمهندسين الكيميائيين لتصميم تركيبات الأسمدة ومستحضرات التجميل والمنظفات، يشمل فحص الكيمياء والتوافق وحاسبة التشغيلات والتكلفة وخزنة التركيبات.">
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#0b1114">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="مهندس التركيبات">
+<link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/icon-192.png">
+<meta name="claude:search" content="تطبيق عربي للمهندسين الكيميائيين لتصميم تركيبات الأسمدة ومستحضرات التجميل والمنظفات، يشمل فحص الكيمياء والتوافق وحاسبة التشغيلات والتكلفة وسجل التركيبات وخزنة التركيبات.">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;700&display=swap" rel="stylesheet">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
@@ -17,7 +25,7 @@ body{background:#0b1114;color:#dfe7e3;font-family:'IBM Plex Sans Arabic',system-
 .inp{background:#0b1114;border:1px solid #2a3d43;border-radius:8px;color:#dfe7e3;padding:8px 10px;width:100%}
 .inp:focus,button:focus-visible,select:focus-visible{outline:2px solid #e9b949;outline-offset:2px}
 .btn{background:#e9b949;color:#0b1114;font-weight:700;border-radius:8px;padding:9px 14px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
-.btn2{border:1px solid #2a3d43;border-radius:8px;padding:6px 10px;color:#dfe7e3;display:inline-flex;align-items:center;gap:6px}
+.btn2{border:1px solid #2a3d43;border-radius:8px;padding:6px 10px;color:#dfe7e3;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn:disabled,.btn2:disabled{opacity:.5}
 .chip-on{background:#e9b949;color:#0b1114;border-color:#e9b949}
 .tbl{width:100%;border-collapse:collapse;font-size:14px}
@@ -37,6 +45,7 @@ const {useState,useEffect}=React;
 
 const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const jsonLs=k=>{try{return JSON.parse(ls(k,"[]"))}catch(e){return []}};
 
 /* Lucide-style icons (stroke icons drawn inline, no external dependency) */
 const ICONS={
@@ -58,7 +67,12 @@ const ICONS={
   layers:"M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
   archive:"M21 8v13H3V8M1 3h22v5H1zM10 12h4",
   info:"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 16v-4M12 8h.01",
-  thermo:"M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"
+  thermo:"M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z",
+  menu:"M3 6h18M3 12h18M3 18h18",
+  history:"M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
+  x:"M18 6L6 18M6 6l12 12",
+  eye:"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  eyeOff:"M17.9 17.9A10.8 10.8 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A10.9 10.9 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22"
 };
 const Icon=({name,size=18})=>(
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{flexShrink:0}}>
@@ -71,6 +85,8 @@ const SIZES=[[1,"1 لتر عينة"],[2,"2 لتر تجربة"],[200,"200 لتر 
 const MATS=["حامض الفوسفوريك","نترات الكالسيوم","يوريا","حامض الستريك","تكسابون","كمبرلان","جليوكسيليك","تيلوز","هيدروكسيد البوتاسيوم","MKP"];
 const VERDICT={safe:["متوافق","#6fd3a8"],risky:["يحتاج شروطاً","#e9b949"],danger:["خطر ترسيب أو تفاعل","#e5604f"],unknown:["غير معروف","#8aa0a6"]};
 const LEVEL={ok:"#6fd3a8",warn:"#e9b949",danger:"#e5604f"};
+const sectorName=k=>(SECTORS.find(s=>s[0]===k)||SECTORS[3])[1];
+const sectorIcon=k=>(SECTORS.find(s=>s[0]===k)||SECTORS[3])[2];
 
 const SYS=`أنت كبير المهندسين الكيميائيين ومطور التركيبات الصناعية. قواعد صارمة: مجموع النسب 100% بالضبط. اذكر الاسم التجاري المتداول في السوق المصري بجانب الاسم العلمي (INCI/IUPAC). لا تجامل في الأخطاء الكيميائية الخطيرة، وصحّحها فوراً. قدم بدائل عملية متوفرة في السوق. أعد JSON فقط بدون أي نص قبله أو بعده بهذا الشكل:
 {"title":"","audit":[{"level":"ok|warn|danger","text":""}],"formula":[{"name":"","inci":"","pct":0,"func":"","price":0}],"sop":[{"step":"","temp":"","speed":"","wait":""}],"qc":{"ph":"","density":"","ppe":[""],"warnings":[""]}}
@@ -158,8 +174,7 @@ function Card({title,icon,children,className=""}){
 
 function formatText(res){
   const kg=res.size;
-  const lines=[res.title,"",
-    "— التركيبة ("+kg+" كجم/لتر تقريباً) —"];
+  const lines=[res.title,"","— التركيبة ("+kg+" كجم/لتر تقريباً) —"];
   res.formula.forEach(r=>lines.push(r.name+" ("+r.inci+") | "+r.pct+"% | "+Math.round(r.pct/100*kg*1000)+" جم | "+r.func));
   lines.push("","— خطوات الخلط —");
   res.sop.forEach((s,i)=>lines.push((i+1)+". "+s.step+" | حرارة: "+s.temp+" | تقليب: "+s.speed+" | انتظار: "+s.wait));
@@ -174,7 +189,7 @@ async function copyText(txt){
   }
 }
 
-function Result({res,onCopy,onSave,demo}){
+function Result({res,onCopy,onSave,onPrint,demo}){
   const total=res.formula.reduce((a,r)=>a+Number(r.pct),0);
   const ok=Math.abs(total-100)<0.01;
   const kg=res.size;
@@ -209,73 +224,56 @@ function Result({res,onCopy,onSave,demo}){
       <p className="text-sm mb-1">معدات الوقاية (PPE): {res.qc.ppe.join("، ")}</p>
       <ul className="list-disc pr-5 text-sm text-[#e9b949]">{res.qc.warnings.map((w,i)=><li key={i}>{w}</li>)}</ul>
     </Card>
-    {(onCopy||onSave)&&<div className="flex flex-wrap gap-2 noprint">
+    {(onCopy||onSave||onPrint)&&<div className="flex flex-wrap gap-2 noprint">
       {onCopy&&<button className="btn2" onClick={onCopy}><Icon name="copy" size={16}/>نسخ التركيبة والـ SOP</button>}
-      {onCopy&&<button className="btn2" onClick={()=>window.print()}><Icon name="printer" size={16}/>طباعة / حفظ PDF</button>}
+      {onPrint&&<button className="btn2" onClick={onPrint}><Icon name="printer" size={16}/>طباعة / حفظ PDF</button>}
       {onSave&&<button className="btn" onClick={onSave}><Icon name="save" size={16}/>احفظ في الخزنة</button>}
     </div>}
   </div>;
 }
 
-function Lab({demo,provider,apiKey,onSave,toast}){
-  const [sector,setSector]=useState("fert");
-  const [size,setSize]=useState(2);
-  const [preset,setPreset]=useState("f1");
-  const [query,setQuery]=useState("");
-  const [res,setRes]=useState(null);
-  const [busy,setBusy]=useState(false);
-  const [err,setErr]=useState("");
+function Drawer({open,onClose,side,title,icon,children}){
+  const hidden=side==="right"?"translate-x-full":"-translate-x-full";
+  return <div className={"fixed inset-0 z-40 noprint "+(open?"":"pointer-events-none")}>
+    <div onClick={onClose} className={"absolute inset-0 bg-black/60 transition-opacity duration-200 "+(open?"opacity-100":"opacity-0")}></div>
+    <aside className={"absolute top-0 h-full w-[88%] max-w-sm panel rounded-none overflow-y-auto p-4 transition-transform duration-200 "+(side==="right"?"right-0 ":"left-0 ")+(open?"translate-x-0":hidden)}>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="font-bold text-[#e9b949] flex items-center gap-2"><Icon name={icon}/>{title}</h2>
+        <button className="btn2" onClick={onClose} aria-label="إغلاق"><Icon name="x"/></button>
+      </div>
+      {children}
+    </aside>
+  </div>;
+}
 
+function QuickLab({sector,setSector,size,setSize,query,setQuery,preset,setPreset,demo,busy,err,onAnalyze}){
   const presets=DEMOS.filter(d=>d.sec===sector);
-  useEffect(()=>{ if(!presets.find(p=>p.id===preset)) setPreset(presets[0].id); },[sector]);
-
-  async function run(){
-    setErr("");
-    if(demo){
-      const p=DEMOS.find(x=>x.id===preset)||presets[0];
-      setRes({...JSON.parse(JSON.stringify(p.d)),sector,size});
-      return;
-    }
-    if(!apiKey.trim()){setErr("أدخل مفتاح API أولاً، أو فعّل وضع المعاينة.");return;}
-    if(!query.trim()){setErr("اكتب طلبك أو تركيبتك أولاً.");return;}
-    setBusy(true);
-    try{
-      const data=await askAI(provider,apiKey,SYS,"القطاع: "+SECTORS.find(s=>s[0]===sector)[1]+"\nحجم التشغيلة: "+size+" لتر (تُعامل كيلوجرام بكثافة 1)\nالطلب: "+query);
-      setRes({...data,sector,size});
-    }catch(e){
-      setErr(e instanceof TypeError?"تعذّر الاتصال بالـ API من هذه الصفحة. هذا غالباً بسبب بيئة المعاينة. ارفع الملف على GitHub Pages أو Vercel وجرّب من هناك.":(e.message||"حدث خطأ غير متوقع"));
-    }
-    setBusy(false);
-  }
-
-  return <div>
+  return <div className="noprint">
     <Card title="القطاع" icon="layers">
-      <div className="flex flex-wrap gap-2">
-        {SECTORS.map(([k,n,ic])=><button key={k} onClick={()=>setSector(k)} className={"btn2 "+(sector===k?"chip-on":"")}><Icon name={ic} size={16}/>{n}</button>)}
+      <div className="grid grid-cols-2 gap-2">
+        {SECTORS.map(([k,n,ic])=><button key={k} onClick={()=>setSector(k)} className={"btn2 flex-col py-3 "+(sector===k?"chip-on":"")}><Icon name={ic} size={22}/><span className="text-sm">{n}</span></button>)}
       </div>
     </Card>
     <Card title="حجم التشغيلة" icon="beaker">
-      <div className="flex flex-wrap gap-2 mb-3">
-        {SIZES.map(([v,n])=><button key={v} onClick={()=>setSize(v)} className={"btn2 "+(size===v?"chip-on":"")}>{n}</button>)}
+      <div className="grid grid-cols-2 gap-2 mb-3">
+        {SIZES.map(([v,n])=><button key={v} onClick={()=>setSize(v)} className={"btn2 text-sm "+(size===v?"chip-on":"")}>{n}</button>)}
       </div>
-      <input type="number" min="0.1" step="0.1" className="inp" value={size} onChange={e=>setSize(Number(e.target.value)||0)} aria-label="حجم التشغيلة"/>
+      <label className="text-sm block mb-1">حجم مخصص (لتر)</label>
+      <input type="number" min="0.1" step="0.1" className="inp" value={size} onChange={e=>setSize(Number(e.target.value)||0)} aria-label="حجم التشغيلة بالتر"/>
     </Card>
     <Card title="الطلب" icon="flask">
       {demo?<>
-        <label className="text-sm block mb-1">اختر تركيبة جاهزة</label>
-        <select className="inp mb-2" value={preset} onChange={e=>setPreset(e.target.value)}>
-          {presets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
+        <label className="text-sm block mb-2">اختر تركيبة جاهزة</label>
+        <div className="grid grid-cols-2 gap-2 mb-2">
+          {presets.map(p=><button key={p.id} onClick={()=>setPreset(p.id)} className={"btn2 flex-col text-center py-3 "+(preset===p.id?"chip-on":"")}><Icon name={sectorIcon(p.sec)} size={22}/><span className="text-xs leading-snug">{p.name}</span></button>)}
+        </div>
         <p className="text-xs text-[#8aa0a6]">وضع المعاينة مفعّل: التحليل من مكتبة تركيبات جاهزة بدون استخدام API.</p>
       </>:<>
         <textarea className="inp" rows={3} placeholder="مثال: سماد عالي الفوسفور للتجذير، أو الصق تركيبتك ونسبها لمراجعتها" value={query} onChange={e=>setQuery(e.target.value)}/>
       </>}
       {err&&<p className="text-[#e5604f] text-sm mt-2 flex gap-2"><Icon name="alert" size={16}/>{err}</p>}
-      <button className="btn mt-3 w-full" onClick={run} disabled={busy}><Icon name="sparkles" size={16}/>{busy?"جاري التحليل...":"حلّل التركيبة"}</button>
+      <button className="btn mt-3 w-full" onClick={onAnalyze} disabled={busy}><Icon name="sparkles" size={16}/>{busy?"جاري التحليل...":"حلّل التركيبة"}</button>
     </Card>
-    {res&&<Result res={res} demo={demo}
-      onCopy={async()=>{const ok=await copyText(formatText(res));toast(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ، انسخ يدوياً");}}
-      onSave={()=>{onSave(res);toast("تم الحفظ في الخزنة");}}/>}
   </div>;
 }
 
@@ -333,8 +331,8 @@ function Costing(){
 
   return <div>
     <Card title="حجم التشغيلة" icon="beaker">
-      <div className="flex flex-wrap gap-2 mb-3">
-        {SIZES.map(([v,n])=><button key={v} onClick={()=>setBatch(v)} className={"btn2 "+(batch===v?"chip-on":"")}>{n}</button>)}
+      <div className="grid grid-cols-2 gap-2 mb-3">
+        {SIZES.map(([v,n])=><button key={v} onClick={()=>setBatch(v)} className={"btn2 text-sm "+(batch===v?"chip-on":"")}>{n}</button>)}
       </div>
       <input type="number" min="0.1" step="0.1" className="inp" value={batch} onChange={e=>setBatch(Number(e.target.value)||0)}/>
     </Card>
@@ -375,80 +373,179 @@ function Costing(){
 }
 
 function Vault({items,setItems,toast}){
+  const [printItem,setPrintItem]=useState(null);
   const upd=(id,patch)=>setItems(items.map(it=>it.id===id?{...it,...patch}:it));
-  if(!items.length) return <div className="panel p-6 text-center text-[#8aa0a6] text-sm flex flex-col items-center gap-2"><Icon name="archive" size={28}/>الخزنة فارغة. احفظ تركيبة من تبويب المختبر لتظهر هنا.</div>;
+  const printOne=it=>{ setPrintItem(it); setTimeout(()=>{ window.print(); setTimeout(()=>setPrintItem(null),300); },80); };
+  if(!items.length) return <div className="panel p-6 text-center text-[#8aa0a6] text-sm flex flex-col items-center gap-2"><Icon name="archive" size={28}/>الخزنة فارغة. احفظ تركيبة من المختبر لتظهر هنا.</div>;
   return <div>
-    {items.map(it=><Card key={it.id} title={it.title} icon="archive">
-      <p className="text-xs text-[#8aa0a6] mb-2">{it.date} · {SECTORS.find(s=>s[0]===it.sector)[1]} · {it.size} لتر</p>
-      <label className="text-sm block mb-1">ملاحظات التجربة</label>
-      <textarea className="inp mb-3" rows={2} value={it.notes} placeholder="مثال: تمت التجربة على 2 لتر، اللون شفاف واللزوجة ممتازة" onChange={e=>upd(it.id,{notes:e.target.value})}/>
-      <div className="flex flex-wrap gap-2 noprint">
-        <button className="btn2" onClick={async()=>{const ok=await copyText(formatText(it));toast(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ");}}><Icon name="copy" size={16}/>نسخ</button>
-        <button className="btn2" onClick={()=>window.print()}><Icon name="printer" size={16}/>طباعة / PDF</button>
-        <button className="btn2 text-[#e5604f]" onClick={()=>setItems(items.filter(x=>x.id!==it.id))}><Icon name="trash" size={16}/>حذف</button>
-      </div>
-      <div className="printable hidden mt-4"><Result res={it} demo={false}/></div>
-    </Card>)}
+    <div className="noprint">
+      {items.map(it=><Card key={it.id} title={it.title} icon="archive">
+        <p className="text-xs text-[#8aa0a6] mb-2">{it.date} · {sectorName(it.sector)} · {it.size} لتر</p>
+        <label className="text-sm block mb-1">ملاحظات التجربة</label>
+        <textarea className="inp mb-3" rows={2} value={it.notes} placeholder="مثال: تمت التجربة على 2 لتر، اللون شفاف واللزوجة ممتازة" onChange={e=>upd(it.id,{notes:e.target.value})}/>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn2" onClick={async()=>{const ok=await copyText(formatText(it));toast(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ");}}><Icon name="copy" size={16}/>نسخ</button>
+          <button className="btn2" onClick={()=>printOne(it)}><Icon name="printer" size={16}/>طباعة / PDF</button>
+          <button className="btn2 text-[#e5604f]" onClick={()=>setItems(items.filter(x=>x.id!==it.id))}><Icon name="trash" size={16}/>حذف</button>
+        </div>
+      </Card>)}
+    </div>
+    {printItem&&<div className="hidden printable"><Result res={printItem} demo={false}/></div>}
   </div>;
 }
 
 function App(){
-  const [tab,setTab]=useState("lab");
+  const [view,setView]=useState("lab");
+  const [menuOpen,setMenuOpen]=useState(false);
+  const [histOpen,setHistOpen]=useState(false);
   const [provider,setProvider]=useState(()=>ls("fv_provider","gemini"));
   const [apiKey,setApiKey]=useState(()=>ls("fv_key",""));
   const [demo,setDemo]=useState(()=>ls("fv_demo","1")==="1");
   const [showKey,setShowKey]=useState(false);
   const [toastMsg,setToastMsg]=useState("");
-  const [items,setItems]=useState(()=>{try{return JSON.parse(ls("fv_vault","[]"))}catch(e){return []}});
+  const [items,setItems]=useState(()=>jsonLs("fv_vault"));
+  const [history,setHistory]=useState(()=>jsonLs("fv_history"));
+  const [sector,setSector]=useState("fert");
+  const [size,setSize]=useState(2);
+  const [query,setQuery]=useState("");
+  const [preset,setPreset]=useState("f1");
+  const [result,setResult]=useState(null);
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState("");
   const inPreview=(()=>{try{return window.self!==window.top||/claude\.ai$/.test(location.hostname)}catch(e){return true}})();
 
   useEffect(()=>{store("fv_provider",provider);store("fv_key",apiKey);store("fv_demo",demo?"1":"0");},[provider,apiKey,demo]);
   useEffect(()=>{store("fv_vault",JSON.stringify(items));},[items]);
+  useEffect(()=>{store("fv_history",JSON.stringify(history));},[history]);
   useEffect(()=>{ if(!toastMsg) return; const t=setTimeout(()=>setToastMsg(""),2200); return ()=>clearTimeout(t); },[toastMsg]);
+  useEffect(()=>{ const p=DEMOS.filter(d=>d.sec===sector); if(!p.find(x=>x.id===preset)) setPreset(p[0].id); },[sector]);
 
-  const onSave=res=>setItems([{id:Date.now(),date:new Date().toLocaleDateString("ar-EG"),title:res.title,sector:res.sector,size:res.size,formula:res.formula,sop:res.sop,qc:res.qc,audit:res.audit,notes:""},...items]);
+  function saveHistory(label,r){
+    const item={id:Date.now(),query:label,sector:r.sector,size:r.size,date:new Date().toISOString(),result:r};
+    setHistory(h=>[item,...h].slice(0,50));
+  }
 
-  const TABS=[["lab","المختبر","flask"],["compat","التوافق","search"],["cost","التكلفة","layers"],["vault","الخزنة","archive"]];
+  async function analyze(){
+    setErr("");
+    let r,label;
+    if(demo){
+      const p=DEMOS.find(x=>x.id===preset)||DEMOS.find(x=>x.sec===sector);
+      r={...JSON.parse(JSON.stringify(p.d)),sector,size};
+      label=p.name;
+    }else{
+      if(!apiKey.trim()){setErr("أدخل مفتاح API أولاً، أو فعّل وضع المعاينة.");return;}
+      if(!query.trim()){setErr("اكتب طلبك أو تركيبتك أولاً.");return;}
+      setBusy(true);
+      try{
+        const data=await askAI(provider,apiKey,SYS,"القطاع: "+sectorName(sector)+"\nحجم التشغيلة: "+size+" لتر (تُعامل كيلوجرام بكثافة 1)\nالطلب: "+query);
+        r={...data,sector,size};
+        label=query.trim();
+      }catch(e){
+        setErr(e instanceof TypeError?"تعذّر الاتصال بالـ API من هذه الصفحة. هذا غالباً بسبب بيئة المعاينة. ارفع الملف على GitHub Pages أو Vercel وجرّب من هناك.":(e.message||"حدث خطأ غير متوقع"));
+        setBusy(false);
+        return;
+      }
+      setBusy(false);
+    }
+    setResult(r);
+    saveHistory(label,r);
+  }
+
+  function openHistory(it){
+    setResult(it.result);
+    setSector(it.sector);
+    setSize(it.size);
+    setView("lab");
+    setHistOpen(false);
+  }
+  const deleteHistory=id=>setHistory(h=>h.filter(x=>x.id!==id));
+  const clearHistory=()=>setHistory([]);
+
+  const onSave=res=>{
+    setItems(v=>[{id:Date.now(),date:new Date().toLocaleDateString("ar-EG"),title:res.title,sector:res.sector,size:res.size,formula:res.formula,sop:res.sop,qc:res.qc,audit:res.audit,notes:""},...v]);
+    setToastMsg("تم الحفظ في الخزنة");
+  };
+
+  const NAV=[["lab","المختبر","flask"],["compat","التوافق الكيميائي","search"],["cost","التكلفة والتشغيلات","layers"],["vault","الخزنة","archive"]];
+  const TITLES={lab:"مهندس التركيبات",compat:"التوافق الكيميائي",cost:"التكلفة والتشغيلات",vault:"خزنة التركيبات"};
 
   return <div className="max-w-xl mx-auto p-3 pb-10">
-    <header className="flex items-center justify-between mb-3">
-      <h1 className="text-lg font-bold flex items-center gap-2"><Icon name="flask"/>مهندس التركيبات الكيميائية</h1>
-      <span className="text-xs text-[#8aa0a6]">Formulation Lab</span>
+    <header className="flex items-center justify-between mb-3 noprint">
+      <button className="btn2" onClick={()=>setMenuOpen(true)} aria-label="فتح القائمة"><Icon name="menu"/></button>
+      <h1 className="text-lg font-bold flex items-center gap-2"><Icon name="flask"/>{TITLES[view]}</h1>
+      <button className="btn2 relative" onClick={()=>setHistOpen(true)} aria-label="سجل التركيبات">
+        <Icon name="history"/>
+        {history.length>0&&<span className="absolute -top-1 -left-1 bg-[#e9b949] text-[#0b1114] text-[10px] font-bold rounded-full px-1.5">{history.length}</span>}
+      </button>
     </header>
 
-    {inPreview&&<div className="panel p-3 mb-3 text-sm text-[#e5604f] flex gap-2 noprint"><Icon name="alert"/><span>أنت في بيئة معاينة تمنع طلبات الـ API المباشرة. وضع المعاينة التجريبية شغّال، أما الذكاء الاصطناعي فيشتغل بعد رفع الملف على GitHub Pages أو Vercel.</span></div>}
+    {inPreview&&<div className="panel p-3 mb-3 text-sm text-[#e5604f] flex gap-2 noprint"><Icon name="alert"/><span>أنت في بيئة معاينة تمنع طلبات الـ API المباشرة. وضع المعاينة شغّال، أما الذكاء الاصطناعي فيشتغل بعد رفع الملف على GitHub Pages أو Vercel.</span></div>}
+    {demo&&<div className="panel p-2 mb-3 text-xs text-[#e9b949] flex gap-2 items-center noprint"><Icon name="sparkles" size={16}/>وضع المعاينة مفعّل</div>}
 
-    <section className="panel p-3 mb-3 noprint">
-      <div className="flex flex-wrap gap-2 items-center mb-2">
-        <select className="inp w-auto" value={provider} onChange={e=>setProvider(e.target.value)} aria-label="مزود الذكاء الاصطناعي">
+    {view==="lab"&&<>
+      <QuickLab sector={sector} setSector={setSector} size={size} setSize={setSize} query={query} setQuery={setQuery} preset={preset} setPreset={setPreset} demo={demo} busy={busy} err={err} onAnalyze={analyze}/>
+      {result&&<Result res={result} demo={demo}
+        onCopy={async()=>{const ok=await copyText(formatText(result));setToastMsg(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ، انسخ يدوياً");}}
+        onPrint={()=>window.print()}
+        onSave={()=>onSave(result)}/>}
+    </>}
+    {view==="compat"&&<Compat demo={demo} provider={provider} apiKey={apiKey}/>}
+    {view==="cost"&&<Costing/>}
+    {view==="vault"&&<Vault items={items} setItems={setItems} toast={setToastMsg}/>}
+
+    <Drawer open={menuOpen} onClose={()=>setMenuOpen(false)} side="right" title="القائمة" icon="menu">
+      <div className="mb-4">
+        <p className="text-sm text-[#8aa0a6] mb-2">التنقل</p>
+        <div className="grid grid-cols-1 gap-2">
+          {NAV.map(([k,n,ic])=><button key={k} onClick={()=>{setView(k);setMenuOpen(false);}} className={"btn2 justify-start "+(view===k?"chip-on":"")}><Icon name={ic} size={16}/>{n}{k==="vault"&&items.length?" ("+items.length+")":""}</button>)}
+        </div>
+      </div>
+      <div className="mb-4">
+        <p className="text-sm text-[#8aa0a6] mb-2">الذكاء الاصطناعي</p>
+        <select className="inp mb-2" value={provider} onChange={e=>setProvider(e.target.value)} aria-label="مزود الذكاء الاصطناعي">
           <option value="gemini">Google Gemini</option>
           <option value="claude">Anthropic Claude</option>
         </select>
-        <button className={"btn2 "+(demo?"chip-on":"")} onClick={()=>setDemo(!demo)} aria-pressed={demo}><Icon name="sparkles" size={16}/>وضع المعاينة {demo?"مفعّل":"متوقف"}</button>
-      </div>
-      <div className="flex gap-2">
-        <div className="relative flex-1 flex items-center">
-          <span className="absolute right-3 text-[#8aa0a6]"><Icon name="key" size={16}/></span>
-          <input className="inp pr-9" type={showKey?"text":"password"} placeholder="API Key (يُحفظ في هذا المتصفح فقط)" value={apiKey} onChange={e=>setApiKey(e.target.value)}/>
+        <div className="flex gap-2">
+          <div className="relative flex-1 flex items-center">
+            <span className="absolute right-3 text-[#8aa0a6]"><Icon name="key" size={16}/></span>
+            <input className="inp pr-9" type={showKey?"text":"password"} placeholder="API Key (يُحفظ في هذا المتصفح فقط)" value={apiKey} onChange={e=>setApiKey(e.target.value)}/>
+          </div>
+          <button className="btn2" onClick={()=>setShowKey(!showKey)} aria-label={showKey?"إخفاء المفتاح":"إظهار المفتاح"}><Icon name={showKey?"eyeOff":"eye"} size={16}/></button>
         </div>
-        <button className="btn2" onClick={()=>setShowKey(!showKey)}>{showKey?"إخفاء":"إظهار"}</button>
       </div>
-    </section>
+      <div>
+        <p className="text-sm text-[#8aa0a6] mb-2">وضع المعاينة</p>
+        <button className={"btn2 w-full justify-start "+(demo?"chip-on":"")} onClick={()=>setDemo(!demo)} aria-pressed={demo}><Icon name="sparkles" size={16}/>{demo?"مفعّل: تحليل من التركيبات الجاهزة":"متوقف: استخدام الذكاء الاصطناعي"}</button>
+      </div>
+    </Drawer>
 
-    <nav className="grid grid-cols-4 gap-2 mb-3 noprint">
-      {TABS.map(([k,n,ic])=><button key={k} onClick={()=>setTab(k)} className={"btn2 text-sm justify-center "+(tab===k?"chip-on":"")} aria-current={tab===k}><Icon name={ic} size={16}/>{n}{k==="vault"&&items.length?" ("+items.length+")":""}</button>)}
-    </nav>
+    <Drawer open={histOpen} onClose={()=>setHistOpen(false)} side="left" title="سجل التركيبات المبحوث عنها" icon="history">
+      {history.length===0&&<p className="text-sm text-[#8aa0a6] text-center py-6">لا توجد تركيبات محفوظة بعد. كل تحليل يتحفظ هنا تلقائياً.</p>}
+      <div className="space-y-2">
+        {history.map(it=><div key={it.id} className="panel p-3 flex gap-2 items-start">
+          <button className="flex-1 text-right" onClick={()=>openHistory(it)}>
+            <div className="font-bold text-sm leading-snug">{it.query}</div>
+            <div className="text-xs text-[#8aa0a6] mt-1">{sectorName(it.sector)} · {it.size} لتر · {new Date(it.date).toLocaleString("ar-EG")}</div>
+          </button>
+          <button className="btn2 text-[#e5604f]" onClick={()=>deleteHistory(it.id)} aria-label="حذف هذه التركيبة"><Icon name="trash" size={16}/></button>
+        </div>)}
+      </div>
+      {history.length>0&&<button className="btn2 w-full mt-4 text-[#e5604f]" onClick={clearHistory}><Icon name="trash" size={16}/>مسح السجل بالكامل</button>}
+    </Drawer>
 
-    {tab==="lab"&&<Lab demo={demo} provider={provider} apiKey={apiKey} onSave={onSave} toast={setToastMsg}/>}
-    {tab==="compat"&&<Compat demo={demo} provider={provider} apiKey={apiKey}/>}
-    {tab==="cost"&&<Costing/>}
-    {tab==="vault"&&<Vault items={items} setItems={setItems} toast={setToastMsg}/>}
-
-    {toastMsg&&<div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 panel px-4 py-2 text-sm text-[#6fd3a8] noprint">{toastMsg}</div>}
+    {toastMsg&&<div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 panel px-4 py-2 text-sm text-[#6fd3a8] noprint z-50">{toastMsg}</div>}
   </div>;
 }
 
 ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+<script>
+if ("serviceWorker" in navigator && location.protocol === "https:" && window.self === window.top && !/claude\.ai$/.test(location.hostname)) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  });
+}
 </script>
 </body>
 </html>
