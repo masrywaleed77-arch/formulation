@@ -150,22 +150,60 @@ const SYS_CHAT=`أنت دكتور كيميائي وخبير صياغة تركي�
 - إذا أُرفقت صور: افحصها بصرياً وحدد المشاكل الظاهرة فقط، ولا تجزم بما لا تراه؛ وإن لم تكن الصورة كافية للحكم فقل ذلك واطلب الصورة البديلة المناسبة.
 - اربط إجابتك مباشرة بالتركيبة الحالية وبياناتها إذا كانت معروضة في السياق، وتجنب المقدمات الإنشائية الطويلة.`;
 
-function normalizeFormulaData(rawObj){
-  const src=(rawObj&&typeof rawObj==="object")?rawObj:{};
-  const title=String(src.title||"تركيبة كيميائية").trim()||"تركيبة كيميائية";
-  const formulaArr=Array.isArray(src.formula)?src.formula:[];
-  const formula=formulaArr.map((r,idx)=>{
+const FORMULATION_TYPES=["EC","SC","SL","EW","ME","OTHER"];
+const INGREDIENT_TAGS=["water","ethylene_glycol_high_polar","incompatible_polar_solvents","solvent","water_insoluble_solvents","emulsifier","emulsifier_anionic","emulsifier_nonionic"];
+const TAG_LABELS={water:"ماء",ethylene_glycol_high_polar:"إيثيلين جليكول (قطبي عالي)",incompatible_polar_solvents:"مذيب قطبي غير متوافق",solvent:"مذيب",water_insoluble_solvents:"مذيب غير ذائب في الماء",emulsifier:"مستحلب",emulsifier_anionic:"مستحلب أنيوني",emulsifier_nonionic:"مستحلب غير أيوني"};
+
+function normalizeFormulationType(v){
+  const k=String(v||"OTHER").toUpperCase().trim();
+  return FORMULATION_TYPES.indexOf(k)>=0?k:"OTHER";
+}
+
+function normalizeTags(v){
+  const arr=Array.isArray(v)?v:(typeof v==="string"?v.split(","):[]);
+  return arr.map(t=>String(t||"").toLowerCase().trim().replace(/[\s\-]+/g,"_")).filter(Boolean);
+}
+
+function normalizeIngredientRows(formulaArr,batchG){
+  const rows=Array.isArray(formulaArr)?formulaArr:[];
+  return rows.map((r,idx)=>{
     const item=(r&&typeof r==="object")?r:{};
     const pctNum=Number(item.pct);
     const priceNum=Number(item.price);
+    const name=String(item.name||("خامة "+(idx+1))).trim()||("خامة "+(idx+1));
+    const dSrc=(item.density_g_per_ml!==undefined)?item.density_g_per_ml:item.density;
+    const dRaw=Number(dSrc);
+    const density=(Number.isFinite(dRaw)&&dRaw>0)?dRaw:null;
+    const gRaw=Number(item.grams);
+    const grams=(Number.isFinite(gRaw)&&gRaw>=0)?gRaw:(batchG?(pctNum/100)*batchG:null);
+    const volume=(grams!==null&&density!==null)?(grams/density):null;
+    const pSrc=(item.purity_percent!==undefined)?item.purity_percent:item.purity;
+    const pNum=Number(pSrc);
+    const puritySet=(pSrc!==undefined&&pSrc!==null&&pSrc!==""&&Number.isFinite(pNum));
     return {
-      name:String(item.name||("خامة "+(idx+1))).trim()||("خامة "+(idx+1)),
+      name,
       inci:String(item.inci||"—").trim()||"—",
       pct:Number.isFinite(pctNum)?pctNum:0,
       func:String(item.func||"—").trim()||"—",
-      price:Number.isFinite(priceNum)&&priceNum>=0?priceNum:0
+      price:Number.isFinite(priceNum)&&priceNum>=0?priceNum:0,
+      density_g_per_ml:density,
+      grams:(grams===null?null:Math.round(grams*1000)/1000),
+      volume_ml:(volume===null?null:Math.round(volume*1000)/1000),
+      tags:normalizeTags(item.tags),
+      purity_percent:(puritySet?pNum:100),
+      purity_assumed:!puritySet
     };
   });
+}
+
+function normalizeFormulaData(rawObj,batchWeightGrams){
+  const src=(rawObj&&typeof rawObj==="object")?rawObj:{};
+  const title=String(src.title||"تركيبة كيميائية").trim()||"تركيبة كيميائية";
+  const bNum=Number(batchWeightGrams);
+  const batchG=(Number.isFinite(bNum)&&bNum>0)?bNum:null;
+  const formulaArr=Array.isArray(src.formula)?src.formula:[];
+  const formula=normalizeIngredientRows(formulaArr,batchG);
+  const formulation_type=normalizeFormulationType(src.formulation_type!==undefined?src.formulation_type:src.formulationType);
   const totalPct=formula.reduce((a,r)=>a+Number(r.pct||0),0);
   const auditArr=Array.isArray(src.audit)?src.audit:[];
   const audit=auditArr.map(a=>{
@@ -199,7 +237,7 @@ function normalizeFormulaData(rawObj){
     warnings:Array.isArray(qcRaw.warnings)?qcRaw.warnings.map(x=>String(x||"").trim()).filter(Boolean):[]
   };
 
-  return {title,audit,formula,sop,qc};
+  return {title,audit,formula,sop,qc,formulation_type};
 }
 
 /* ===== بوابة التحقق قبل العرض والحفظ =====
@@ -232,12 +270,15 @@ function validateFormulation(batchWeightGrams, ingredients, formulationType, rul
     const gRaw=Number(o.grams);
     const hasGrams=Number.isFinite(gRaw)&&gRaw>=0;
     const grams=hasGrams?gRaw:(batchKnown?(pct/100)*batch:0);
-    const dRaw=Number(o.density);
+    const dSrc=(o.density_g_per_ml!==undefined)?o.density_g_per_ml:o.density;
+    const dRaw=Number(dSrc);
     const density=(Number.isFinite(dRaw)&&dRaw>0)?dRaw:null;
-    const pRaw=Number(o.purity);
-    const purity=(Number.isFinite(pRaw)&&pRaw>0&&pRaw<=100)?pRaw:null;
-    const tags=Array.isArray(o.tags)?o.tags.map(t=>String(t||"").toLowerCase().trim()).filter(Boolean):null;
-    return {i,name:String(o.name||("خامة "+(i+1))).trim(),pct,grams,hasGrams,density,purity,tags};
+    const pSrc=(o.purity_percent!==undefined)?o.purity_percent:o.purity;
+    const pRaw=Number(pSrc);
+    const purityKnown=(pSrc!==undefined&&pSrc!==null&&pSrc!==""&&Number.isFinite(pRaw));
+    const purity=purityKnown?pRaw:100;
+    const tags=normalizeTags(o.tags);
+    return {i,name:String(o.name||("خامة "+(i+1))).trim(),pct,grams,hasGrams,density,purity,purityKnown,tags};
   });
 
   // 1) مجموع النسب = 100 داخل التسماحية
@@ -277,7 +318,7 @@ function validateFormulation(batchWeightGrams, ingredients, formulationType, rul
   if(ccr.enforce_formulation_type_compatibility===false){
     add("type_compatibility","توافق المذيبات مع نوع المستحضر","skipped","القاعدة معطّلة في إعدادات الضبط (enforce_formulation_type_compatibility = false).");
   }else if(!incompatList){
-    add("type_compatibility","توافق المذيبات مع نوع المستحضر","skipped","القاعدة تعرّف قوائم ممنوعات لـ EC وSC وSL فقط، ونوع المستحضر في التطبيق هو القطاع («"+typeLabel+"») وليس تصنيفاً فيزيائياً. لم تُخترع قائمة ممنوعات بديلة.");
+    add("type_compatibility","توافق المذيبات مع نوع المستحضر","skipped","نوع المستحضر الحالي («"+typeLabel+"») ليس من الأنواع التي تعرّف لها القاعدة قوائم ممنوعات (EC / SC / SL)، فلا يوجد ما يُطابق. لم تُخترع قائمة بديلة.");
   }else if(!rowsP.some(r=>r.tags&&r.tags.length)){
     add("type_compatibility","توافق المذيبات مع نوع المستحضر","skipped","قائمة الممنوعات موجودة للنوع "+typeKey+"، لكن أسطر التركيبة لا تحمل وسوم خامات (tags) مثل water أو water_insoluble_solvents، فلا يمكن مطابقتها. لم تُخمَّن الوسوم.");
   }else{
@@ -315,18 +356,36 @@ function validateFormulation(batchWeightGrams, ingredients, formulationType, rul
     add("volume_per_density","الحجم بكثافة كل خامة","pass","حُسب الحجم لكل خامة من كثافتها الخاصة ("+withD.length+" خامة).");
   }
 
-  // 6) المعادلة الفنية للمادة الفعالة
-  const withP=rowsP.filter(r=>r.purity);
-  if(!withP.length){
-    add("technical_active","المعادلة الفنية للمادة الفعالة","skipped","لا يحمل أي سطر نسبة نقاء (purity_percent)، فلا يمكن تطبيق active_net_weight / (purity_percent / 100). لم تُفترض نسبة نقاء.");
+  // 6) نسبة النقاء داخل المدى، ثم المعادلة الفنية للمادة الفعالة
+  const badP=rowsP.filter(r=>r.purityKnown&&(!(r.purity>0)||r.purity>100));
+  const assumedP=rowsP.filter(r=>!r.purityKnown).length;
+  if(!rowsP.length){
+    add("purity_range","نسبة النقاء داخل المدى (أكبر من 0 وحتى 100)","skipped","لا توجد خامات.");
+  }else if(badP.length){
+    add("purity_range","نسبة النقاء داخل المدى (أكبر من 0 وحتى 100)","fail","نسب نقاء غير صالحة: "+badP.map(r=>r.name+" = "+r.purity+"%").join("، ")+". النسبة يجب أن تكون أكبر من 0 ولا تتجاوز 100.");
   }else{
-    add("technical_active","المعادلة الفنية للمادة الفعالة","pass","طُبقت على "+withP.length+" سطراً: "+withP.map(r=>r.name+" = "+fmtNum(r.grams/(r.purity/100),1)+" جم فني مقابل "+fmtNum(r.grams,1)+" جم فعال").join("، ")+".");
+    add("purity_range","نسبة النقاء داخل المدى (أكبر من 0 وحتى 100)","pass","كل النسب المدخلة صالحة."+(assumedP?" و"+assumedP+" سطراً بلا نسبة نقاء محدد، ويُعامل بنقاء 100% الافتراضي.":""));
+  }
+  const withP=rowsP.filter(r=>r.purity>0&&r.purity<=100);
+  if(!rowsP.length){
+    add("technical_active","المعادلة الفنية للمادة الفعالة","skipped","لا توجد خامات.");
+  }else if(!withP.length){
+    add("technical_active","المعادلة الفنية للمادة الفعالة","skipped","لا سطر بنسبة نقاء صالحة، فلا يمكن تطبيق active_net_weight / (purity_percent / 100).");
+  }else{
+    add("technical_active","المعادلة الفنية للمادة الفعالة","pass","طُبقت على "+withP.length+(withP.length===1?" سطر":" سطراً")+": "+withP.map(r=>r.name+" = "+fmtNum(r.grams/(r.purity/100),1)+" جم فني مقابل "+fmtNum(r.grams,1)+" جم فعال").join("، ")+"."+(assumedP?" ("+assumedP+" سطراً بلا نقاء محدد اعتُبر 100%.)":""));
   }
 
   // 7) مراجعة نظام الاستحلاب
   const emul=(Array.isArray(ccr.require_emulsifier_system_review)?ccr.require_emulsifier_system_review:[]).map(s=>String(s).toUpperCase());
-  if(emul.length&&emul.indexOf(typeKey)>=0){
-    add("emulsifier_review","مراجعة نظام الاستحلاب","manual","النوع "+typeKey+" يتطلب مراجعة نظام المستحلبات قبل الاعتماد.");
+  if(!rowsP.length){
+    add("emulsifier_review","مراجعة نظام الاستحلاب","skipped","لا توجد خامات.");
+  }else if(emul.length&&emul.indexOf(typeKey)>=0){
+    const emulRows=rowsP.filter(r=>r.tags.some(t=>t==="emulsifier"||t.indexOf("emulsifier")===0));
+    if(emulRows.length){
+      add("emulsifier_review","مراجعة نظام الاستحلاب","warn","النوع "+typeKey+" يتطلب نظام استحلاب: وُسم "+emulRows.length+(emulRows.length===1?" سطر":" سطراً")+" كمستحلب ("+emulRows.map(r=>r.name).join("، ")+"). راجع نوع المستحلبات ونسبها وHLB قبل الاعتماد.");
+    }else{
+      add("emulsifier_review","مراجعة نظام الاستحلاب","warn","النوع "+typeKey+" يتطلب نظام استحلاب، ولا خامة في التركيبة موسومة كمستحلب. حدّد المستحلب ووسمه، وراجع نظام المستحلبات (أيوني/غير أيوني وHLB) قبل الاعتماد.");
+    }
   }else{
     add("emulsifier_review","مراجعة نظام الاستحلاب","skipped","القاعدة تطلب المراجعة لأنواع "+(emul.join(" / ")||"—")+" فقط، ونوع المستحضر الحالي («"+typeLabel+"») ليس منها.");
   }
@@ -507,16 +566,19 @@ async function copyText(txt){
   }
 }
 
-function Result({res,onCopy,onSave,onPrint,demo}){
+function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
   const [unitMode,setUnitMode]=useState("batch");
   const [density,setDensity]=useState(()=>parseDensity(res?.qc?.density));
+  const [openRow,setOpenRow]=useState(-1);
   useEffect(()=>{setDensity(parseDensity(res?.qc?.density));},[res]);
 
   const total=res.formula.reduce((a,r)=>a+Number(r.pct||0),0);
   const ok=Math.abs(total-100)<0.01;
   const batchVal=Number(res.size)||1;
   const dVal=Number(density)>0?Number(density):1;
-  const guard=validateFormulation(batchVal*1000,res.formula,res.sector,GUARDRAILS);
+  const ftype=res.formulation_type||"OTHER";
+  const guard=validateFormulation(batchVal*1000,res.formula,ftype,GUARDRAILS);
+  const patchRow=(idx,patch)=>onPatch&&onPatch({formula:res.formula.map((r,j)=>j===idx?{...r,...patch}:r)});
 
   const baseGrams=pct=>{
     const p=Number(pct)||0;
@@ -553,6 +615,13 @@ function Result({res,onCopy,onSave,onPrint,demo}){
       {res.audit.map((a,i)=><p key={i} className="text-sm mb-2 pr-3" style={{borderRight:"3px solid "+(LEVEL[a.level]||"#8aa0a6")}}>{a.text}</p>)}
     </Card>
     <Card title="جدول التركيبة والنسب (جرام / لتر / كيلو)" icon="layers">
+      <div className="mb-3 noprint">
+        <p className="text-xs text-[#8aa0a6] mb-1">نوع المستحضر الفيزيائي (يستخدمه فحص التوافق والاستحلاب)</p>
+        <div className="flex flex-wrap gap-1.5">
+          {FORMULATION_TYPES.map(t=><button key={t} type="button" onClick={()=>onPatch&&onPatch({formulation_type:t})} className={"btn2 text-xs py-1 px-2 "+(ftype===t?"chip-on":"")} aria-pressed={ftype===t}>{t==="OTHER"?"غير محدد":t}</button>)}
+        </div>
+        <p className="text-[11px] text-[#8aa0a6] mt-1">القطاع: {sectorName(res.sector)} — النوع لا يغيّر القطاع ولا أي حساب قائم.</p>
+      </div>
       <div className="flex flex-wrap items-center gap-2 mb-3 noprint">
         <button type="button" onClick={()=>setUnitMode("batch")} className={"btn2 text-xs "+(unitMode==="batch"?"chip-on":"")}>التشغيلة ({fmtNum(batchVal,2)} كجم/لتر)</button>
         <button type="button" onClick={()=>setUnitMode("1kg")} className={"btn2 text-xs "+(unitMode==="1kg"?"chip-on":"")}>لكل 1 كجم (وزني)</button>
@@ -561,7 +630,7 @@ function Result({res,onCopy,onSave,onPrint,demo}){
       <div className="flex items-center gap-2 mb-3 noprint">
         <label className="text-xs text-[#8aa0a6] whitespace-nowrap">الكثافة (كجم/لتر):</label>
         <input type="number" min="0.4" max="2.5" step="0.01" className="inp py-1.5 text-sm max-w-[120px]" value={density} onChange={e=>setDensity(parseFloat(e.target.value)||1)} aria-label="الكثافة بالكيلوجرام لكل لتر"/>
-        <span className="text-xs text-[#8aa0a6]">تُستخدم للتحويل بين الجرام والملليلتر والكيلو</span>
+        <span className="text-xs text-[#8aa0a6]">تقدير عام لوضع «لكل 1 لتر» فقط؛ حجم كل خامة يُحسب من كثافتها هي</span>
       </div>
       <div className="overflow-x-auto">
         <table className="tbl">
@@ -576,23 +645,50 @@ function Result({res,onCopy,onSave,onPrint,demo}){
           </thead>
           <tbody>{res.formula.map((r,i)=>{
             const g=baseGrams(r.pct);
-            const ml=g/dVal;
             const kg=g/1000;
-            return <tr key={i}>
-              <td><b>{r.name}</b><div className="text-xs text-[#8aa0a6]">{r.inci}</div></td>
+            const hasD=Number(r.density_g_per_ml)>0;
+            const rowVol=(hasD&&r.volume_ml!==null&&r.volume_ml!==undefined&&isFinite(Number(r.volume_ml)))?Number(r.volume_ml):null;
+            const open=openRow===i;
+            return <React.Fragment key={i}>
+            <tr>
+              <td><b>{r.name}</b><div className="text-xs text-[#8aa0a6]">{r.inci}</div>
+                {onPatch&&<button type="button" onClick={()=>setOpenRow(open?-1:i)} className="btn2 text-[11px] py-0.5 px-1.5 mt-1 noprint" aria-expanded={open}>{open?"إخفاء":"كثافة/وسوم/نقاء"}</button>}
+              </td>
               <td>{r.pct}%</td>
               <td><b>{fmtNum(g,g<10?2:1)}</b></td>
               <td>
-                <div>{fmtNum(ml,ml<10?2:1)} مل</div>
+                {rowVol!==null
+                  ?<><div><b>{fmtNum(rowVol,rowVol<10?2:1)} مل</b></div><div className="text-xs text-[#8aa0a6]">بكثافة الخامة</div></>
+                  :<><div className="text-[#8aa0a6]">—</div><div className="text-xs text-[#8aa0a6]">الكثافة غير محددة</div></>}
                 <div className="text-xs text-[#8aa0a6]">{fmtNum(kg,3)} كجم</div>
               </td>
               <td>{r.func}</td>
-            </tr>;
+            </tr>
+            {open&&<tr className="noprint"><td colSpan={5} style={{background:"#0b1114"}}>
+              <div className="space-y-2 py-1">
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="text-xs text-[#8aa0a6]">الكثافة (جم/مل)
+                    <input type="number" min="0" step="0.01" className="inp py-1.5 text-sm mt-1" value={hasD?r.density_g_per_ml:""} placeholder="غير محددة" onChange={e=>{const v=e.target.value;patchRow(i,{density_g_per_ml:v===""?null:Number(v)});}} aria-label="كثافة الخامة"/>
+                  </label>
+                  <label className="text-xs text-[#8aa0a6]">النقاء %
+                    <input type="number" min="0" max="100" step="0.1" className="inp py-1.5 text-sm mt-1" value={r.purity_assumed?"":r.purity_percent} placeholder="100 (افتراضي)" onChange={e=>{const v=e.target.value;patchRow(i,{purity_percent:v===""?undefined:Number(v)});}} aria-label="نسبة نقاء الخامة"/>
+                  </label>
+                </div>
+                <div>
+                  <p className="text-xs text-[#8aa0a6] mb-1">وسوم الخامة</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {INGREDIENT_TAGS.map(t=>{const on=(r.tags||[]).indexOf(t)>=0;return <button key={t} type="button" onClick={()=>patchRow(i,{tags:on?(r.tags||[]).filter(x=>x!==t):(r.tags||[]).concat([t])})} className={"btn2 text-[11px] py-1 px-2 "+(on?"chip-on":"")} aria-pressed={on}>{TAG_LABELS[t]||t}</button>;})}
+                  </div>
+                </div>
+                <p className="text-xs leading-relaxed" style={{color:rowVol!==null?"#6fd3a8":"#8aa0a6"}}>{rowVol!==null?("الحجم من كثافة هذه الخامة: "+fmtNum(rowVol,1)+" مل."):"— الكثافة غير محددة، فلم يُحسب حجم لهذه الخامة."}</p>
+              </div>
+            </td></tr>}
+            </React.Fragment>;
           })}</tbody>
         </table>
       </div>
       <p className="text-sm mt-3 flex items-center gap-2" style={{color:ok?"#6fd3a8":"#e5604f"}}><Icon name={ok?"check":"alert"} size={16}/>المجموع: {total.toFixed(2)}% {ok?"مطابق":"يجب أن يكون 100%"}</p>
-      <p className="text-xs text-[#8aa0a6] mt-1">الحساب الوزني الأساسي بالجرام (% × الوزن الكلي ÷ 100)، والملليلتر يُحسب بقسمة الجرام على الكثافة ({fmtNum(dVal,2)} كجم/لتر). راجع الكثافة الفعلية للخامات والمحلول النهائي.</p>
+      <p className="text-xs text-[#8aa0a6] mt-1">الحساب الوزني الأساسي بالجرام (% × الوزن الكلي ÷ 100). الملليلتر لكل خامة = جراماتها ÷ كثافتها هي، ولا يُقسم إجمالي الدفعة على كثافة واحدة. الخامة بلا كثافة تظهر «—» بدل رقم مخترع.</p>
     </Card>
     <Card title="بروتوكول الخلط" icon="beaker">
       <ol className="list-decimal pr-5 text-sm space-y-2">
@@ -969,7 +1065,7 @@ function App(){
     let r,label;
     if(demo){
       const p=DEMOS.find(x=>x.id===preset)||DEMOS.find(x=>x.sec===sector);
-      const norm=normalizeFormulaData(JSON.parse(JSON.stringify(p.d)));
+      const norm=normalizeFormulaData(JSON.parse(JSON.stringify(p.d)),(Number(size)||1)*1000);
       r={...norm,sector,size};
       label=p.name;
     }else{
@@ -978,7 +1074,7 @@ function App(){
       setBusy(true);
       try{
         const data=await askAI(provider,apiKey,SYS,"القطاع: "+sectorName(sector)+"\nحجم التشغيلة: "+size+" لتر (تُعامل كيلوجرام بكثافة 1)\nالطلب: "+query);
-        const norm=normalizeFormulaData(data);
+        const norm=normalizeFormulaData(data,(Number(size)||1)*1000);
         r={...norm,sector,size};
         label=query.trim();
       }catch(e){
@@ -997,7 +1093,8 @@ function App(){
   }
 
   function openHistory(it){
-    setResult({...it.result,sector:it.sector,size:it.size});
+    const src=it.result||{};
+    setResult({...src,formulation_type:normalizeFormulationType(src.formulation_type),formula:normalizeIngredientRows(src.formula,(Number(it.size)||1)*1000),sector:it.sector,size:it.size});
     setSector(it.sector);
     setSize(it.size);
     setView("lab");
@@ -1063,9 +1160,9 @@ function App(){
   }
 
   const onSave=res=>{
-    const g=validateFormulation((Number(res.size)||1)*1000,res.formula,res.sector,GUARDRAILS);
+    const g=validateFormulation((Number(res.size)||1)*1000,res.formula,res.formulation_type||"OTHER",GUARDRAILS);
     if(!g.ok){ setToastMsg("لم يُحفظ: بوابة التحقق فشلت، راجع الأخطاء أعلى النتيجة"); return; }
-    setItems(v=>[{id:Date.now(),date:new Date().toLocaleDateString("ar-EG"),title:res.title,sector:res.sector,size:res.size,formula:res.formula,sop:res.sop,qc:res.qc,audit:res.audit,notes:""},...v]);
+    setItems(v=>[{id:Date.now(),date:new Date().toLocaleDateString("ar-EG"),title:res.title,sector:res.sector,size:res.size,formulation_type:res.formulation_type||"OTHER",formula:res.formula,sop:res.sop,qc:res.qc,audit:res.audit,notes:""},...v]);
     setToastMsg("تم الحفظ في الخزنة");
   };
 
@@ -1090,7 +1187,8 @@ function App(){
       {result&&<Result res={result} demo={demo}
         onCopy={async()=>{const ok=await copyText(formatText(result,parseDensity(result?.qc?.density)));setToastMsg(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ، انسخ يدوياً");}}
         onPrint={()=>window.print()}
-        onSave={()=>onSave(result)}/>}
+        onSave={()=>onSave(result)}
+        onPatch={patch=>setResult(r=>{if(!r) return r; const next={...r,...patch}; return {...next,formulation_type:normalizeFormulationType(next.formulation_type),formula:normalizeIngredientRows(next.formula,(Number(r.size)||1)*1000)};})}/>}
     </>}
     {view==="compat"&&<Compat demo={demo} provider={provider} apiKey={apiKey} a={compatA} setA={setCompatA} b={compatB} setB={setCompatB} out={compatOut} setOut={setCompatOut}/>}
     {view==="cost"&&<Costing rows={costRows} setRows={setCostRows} batch={costBatch} setBatch={setCostBatch}/>}
