@@ -93,10 +93,10 @@ const sectorName=k=>(SECTORS.find(s=>s[0]===k)||SECTORS[3])[1];
 const sectorIcon=k=>(SECTORS.find(s=>s[0]===k)||SECTORS[3])[2];
 
 /* ===== قواعد الضبط والتحقق (Guardrails) — مرجع أساسي داخل منطق التطبيق =====
-   نسخة القواعد 1.0.0. أي فحص لا تتوفر بياناته في نموذج الخامات الحالي
+   نسخة القواعد 1.3.0. أي فحص لا تتوفر بياناته في نموذج الخامات الحالي
    يُعلَن كمتوقف (skipped) ولا تُخترع له قيم. */
 const GUARDRAILS={
-  "formulation_guardrails_version":"1.2.0",
+  "formulation_guardrails_version":"1.3.0",
   "mass_and_percentage_rules":{
     "total_percentage_target":100.0,
     "percentage_tolerance":0.01,
@@ -176,6 +176,13 @@ const GUARDRAILS={
     },
     "carrier_ratio_shift_share":0.1,
     "max_solutions_per_issue":6
+  },
+  "apply_suggestion_rules":{
+    "enabled":true,
+    "max_rebalance_gap_pct":5,
+    "require_exact_100":true,
+    "known_materials_source":"app_data_only",
+    "note":"الاقتراحات القابلة للتطبيق تُبنى من بيانات التطبيق وقواعد الحساب فقط، ولا تُطبَّق إلا بضغطة المستخدم"
   },
   "output_and_lab_verification_rules":{
     "run_pre_render_validation":true,
@@ -1075,6 +1082,160 @@ function diagnoseAndSuggestFixes(formula, rules, guardArg){
   };
 }
 
+/* ===== مقترحات قابلة للتطبيق بنقرة واحدة («تطبيق الاقتراح») =====
+   كل مقترح هنا يحمل تسمية قصيرة ودالة apply(formula) تغيّر سطراً واحداً فقط.
+   لا يُطبَّق أي شيء تلقائياً: الزر يُعرض، والمستخدم يضغطه بنفسه.
+   مصدر كل قيمة: بيانات التطبيق نفسها (أسطر التركيبة الحالية، والتركيبات المحفوظة،
+   وأمثلة التطبيق) أو قواعد الحساب. لا جدول كثافات مرجعي ولا قيمة مخترعة:
+   الخامة التي لا كثافة لها في بيانات التطبيق لا يظهر لها مقترح كثافة، ويُقال ذلك صراحة. */
+const APPLY_MATERIAL_NOTE="مصدر الاقتراح: بيانات التطبيق فقط (التركيبة الحالية والتركيبات المحفوظة وأمثلة التطبيق). لا يوجد جدول كثافات مرجعي، ولا تُخترع قيمة غير موجودة.";
+
+function materialKey(v){
+  return String(v||"")
+    .replace(/\u0640/g,"")
+    .replace(/[\u064B-\u0652]/g,"")
+    .replace(/[\u0623\u0625\u0622]/g,"\u0627")
+    .replace(/\u0649/g,"\u064A")
+    .replace(/\u0629/g,"\u0647")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g," ");
+}
+
+/* فهرس الخامات المعروفة داخل التطبيق: الاسم والاسم العلمي، وأول كثافة معروفة لكل اسم. */
+function buildMaterialIndex(sources){
+  const idx={};
+  const put=(key,rec)=>{
+    const k=materialKey(key);
+    if(!k) return;
+    const cur=idx[k];
+    if(!cur){ idx[k]=rec; return; }
+    if(!(cur.density>0)&&rec.density>0) cur.density=rec.density;
+    if(!cur.inci&&rec.inci) cur.inci=rec.inci;
+  };
+  (Array.isArray(sources)?sources:[]).forEach(src=>{
+    const s=(src&&typeof src==="object")?src:{};
+    const rows=Array.isArray(s.formula)?s.formula:[s];
+    rows.forEach(r=>{
+      if(!r||typeof r!=="object") return;
+      const name=String(r.name||"").trim();
+      if(!name) return;
+      const dRaw=Number(r.density_g_per_ml!==undefined?r.density_g_per_ml:r.density);
+      const rec={name:name,density:(Number.isFinite(dRaw)&&dRaw>0)?dRaw:null,inci:String(r.inci||"").trim()||null};
+      put(name,rec);
+      if(rec.inci) put(rec.inci,rec);
+    });
+  });
+  return idx;
+}
+
+/* يُبنى هذا بعد validateFormulation ويُرفق ببنود البوابة نفسها.
+   يعيد {byCheck:{checkId:[suggestion]}, notes:{checkId:[string]}} ولا يعدّل أي سطر. */
+function buildApplySuggestions(ingredients,batchWeightGrams,formulationType,rules,guard,materialSources){
+  const R=(rules&&typeof rules==="object")?rules:GUARDRAILS;
+  const ar=(R.apply_suggestion_rules&&typeof R.apply_suggestion_rules==="object")?R.apply_suggestion_rules:{};
+  const rows=Array.isArray(ingredients)?ingredients:[];
+  const bNum=Number(batchWeightGrams);
+  const batch=(Number.isFinite(bNum)&&bNum>0)?bNum:null;
+  const rowsP=prepIngredientRows(rows,batch);
+  const G=guard||validateFormulation(batch,rows,formulationType,R);
+  const idx=buildMaterialIndex(materialSources);
+  const maxGap=Number.isFinite(Number(ar.max_rebalance_gap_pct))?Number(ar.max_rebalance_gap_pct):5;
+  const byCheck={};
+  const notes={};
+  const addS=(checkId,s)=>{ (byCheck[checkId]||(byCheck[checkId]=[])).push(s); };
+  const addNote=(checkId,t)=>{ if(!t) return; (notes[checkId]||(notes[checkId]=[])).push(t); };
+  const checkOf=id=>(G.checks||[]).find(c=>c.id===id);
+  if(ar.enabled===false) return {byCheck,notes,sourceNote:APPLY_MATERIAL_NOTE,enabled:false};
+
+  // 1) اسم غير محسوم فيه «/»: زر لكل مرشح موجود فعلاً في بيانات التطبيق
+  const slashCheck=checkOf("ambiguous_slash");
+  if(slashCheck&&slashCheck.status==="fail"){
+    rowsP.filter(r=>r.name.indexOf("/")>=0).forEach(r=>{
+      const parts=String(r.name).split("/").map(s=>s.trim()).filter(Boolean);
+      const known=parts.filter(p=>!!idx[materialKey(p)]);
+      if(!known.length){
+        addNote("ambiguous_slash","«"+r.name+"»: لا اسم من الأسماء المفصولة بـ «/» موجود في بيانات التطبيق، فلا يوجد اقتراح — حدّد الخامة بنفسك.");
+        return;
+      }
+      known.forEach(name=>{
+        const rec=idx[materialKey(name)];
+        addS("ambiguous_slash",{
+          id:"slash_"+r.i+"_"+materialKey(name),
+          checkId:"ambiguous_slash",
+          label:"تطبيق الاقتراح: «"+name+"»",
+          detail:"يستبدل اسم السطر "+(r.i+1)+" من «"+r.name+"» إلى «"+name+"»"+(rec&&rec.name&&materialKey(rec.name)!==materialKey(name)?(" (الاسم المسجّل في بيانات التطبيق: «"+rec.name+"»)"):"")+"، ويترك بقية الأسطر كما هي.",
+          apply:(formula)=>formula.map((row,j)=>j===r.i?{...row,name:name}:row)
+        });
+      });
+    });
+  }
+
+  // 2) كثافة ناقصة: تُملأ فقط من كثافة محفوظة لنفس الخامة في بيانات التطبيق
+  const volCheck=checkOf("volume_per_density");
+  if(volCheck&&(volCheck.status==="warn"||volCheck.status==="skipped")){
+    rowsP.filter(r=>!r.density).forEach(r=>{
+      const rec=idx[materialKey(r.name)];
+      if(rec&&rec.density>0){
+        addS("volume_per_density",{
+          id:"density_"+r.i,
+          checkId:"volume_per_density",
+          label:"تطبيق الاقتراح: كثافة "+fmtNum(rec.density,3),
+          detail:"يضع كثافة "+fmtNum(rec.density,3)+" جم/مل للسطر "+(r.i+1)+" («"+r.name+"») من بيانات التطبيق المحفوظة لهذه الخامة، فيُحسب حجمها من كثافتها هي.",
+          apply:(formula)=>formula.map((row,j)=>j===r.i?{...row,density_g_per_ml:rec.density}:row)
+        });
+      }else{
+        addNote("volume_per_density","«"+r.name+"»: التطبيق لا يحمل كثافة لهذه الخامة، فلا يوجد اقتراح كثافة — تُدخل من شهادة الخامة أو تُقاس، ولا تُخترع.");
+      }
+    });
+  }
+
+  // 3) فرق نسبة صغير: إرجاع المجموع إلى 100.00% بالضبط بتعديل أكبر سطر
+  const pctCheck=checkOf("percentage_total");
+  if(pctCheck&&pctCheck.status==="fail"&&rowsP.length){
+    const gap=Math.round((100-G.totalPct)*100)/100;
+    if(Math.abs(gap)<=maxGap+1e-9){
+      const i=rowsP.reduce((best,r,j)=>r.pct>rowsP[best].pct?j:best,0);
+      const others=rowsP.reduce((s,r,j)=>j===i?s:s+r.pct,0);
+      const target=Math.round((100-others)*100)/100;
+      const totalAfter=Math.round((others+target)*100)/100;
+      if(target>0&&Math.abs(totalAfter-100)<0.005){
+        const draft=rowsP.map(draftRowFrom);
+        draft[i]={...draft[i],pct:target,grams:undefined};
+        const check=validateProposedFormula(draft,batch,formulationType,R);
+        addS("percentage_total",{
+          id:"rebalance_total",
+          checkId:"percentage_total",
+          label:"تطبيق الاقتراح: المجموع 100.00%",
+          detail:"يعدّل نسبة «"+rowsP[i].name+"» من "+fmtNum(rowsP[i].pct,2)+"% إلى "+fmtNum(target,2)+"% فيصبح المجموع "+fmtNum(totalAfter,2)+"% بالضبط، ويُعاد حساب وزن السطر من النسبة × وزن الدفعة."+(check.ok?"":" بوابة التحقق بعد التطبيق ما زالت تحمل فحصاً آخر فاشلاً، وسيظهر في البوابة."),
+          apply:(formula)=>formula.map((row,j)=>j===i?{...row,pct:target,grams:undefined}:row)
+        });
+      }else{
+        addNote("percentage_total","لا يمكن إرجاع المجموع إلى 100.00% بتعديل سطر واحد دون نسبة سالبة أو كسر، فلا اقتراح.");
+      }
+    }else{
+      addNote("percentage_total","الفرق "+fmtNum(gap,2)+"% أكبر من حد الإصلاح الحسابي المسموح ("+fmtNum(maxGap,2)+"%)، فلا اقتراح تلقائي — راجع النسب بنفسك.");
+    }
+  }
+
+  // 4) ما لا يُقترح تلقائياً، ويُقال صراحة
+  const rowCheck=checkOf("row_weight_consistency");
+  if(rowCheck&&rowCheck.status==="warn"){
+    addNote("row_weight_consistency","لا اقتراح تلقائي: لا يمكن الحكم أي القيمتين صحيحة — الوزن المكتوب أم النسبة. صحّح أيهما خطأ بنفسك.");
+  }
+  const batchCheck=checkOf("batch_weight_match");
+  if(batchCheck&&batchCheck.status==="fail"){
+    const explicit=rowsP.filter(r=>r.hasGrams).length;
+    if(explicit){
+      addNote("batch_weight_match","لا اقتراح تلقائي: الفرق قد يكون في النسب أو في الأوزان المكتوبة صراحةً، والقرار لك.");
+    }else if(pctCheck&&pctCheck.status==="fail"){
+      addNote("batch_weight_match","الفرق ناتج عن مجموع النسب؛ إصلاح مجموع النسب أعلاه يعيد مطابقة الأوزان.");
+    }
+  }
+
+  return {byCheck,notes,sourceNote:APPLY_MATERIAL_NOTE,enabled:true};
+}
+
 async function callRawAI(provider,key,instr,userText,images=[]){
   const text=instr+"\n\n"+userText;
   let raw;
@@ -1248,7 +1409,14 @@ function QCSummary({qc}){
   </>;
 }
 
-function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
+function cleanGeneratedAudit(audit){
+  return (Array.isArray(audit)?audit:[]).filter(a=>{
+    const t=String((a&&a.text)||"");
+    return !/^مجموع نسب التركيبة يساوي/.test(t)&&!/^لم يرد جدول خامات مكتمل/.test(t);
+  });
+}
+
+function Result({res,onCopy,onSave,onPrint,demo,onPatch,onApply,appMaterials}){
   const [unitMode,setUnitMode]=useState("batch");
   const [density,setDensity]=useState(()=>parseDensity(res?.qc?.density));
   const [openRow,setOpenRow]=useState(-1);
@@ -1261,6 +1429,7 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
   const ftype=res.formulation_type||"OTHER";
   const guard=validateFormulation(batchVal*1000,res.formula,ftype,GUARDRAILS);
   const diagnosis=diagnoseAndSuggestFixes({formula:res.formula,size:batchVal,formulation_type:ftype},GUARDRAILS,guard);
+  const applyIdx=buildApplySuggestions(res.formula,batchVal*1000,ftype,GUARDRAILS,guard,appMaterials||[]);
   const diagTypes=diagnosis.issues.map(i=>i.issue_type);
   const extraItems=diagnosis.engine.items.filter(it=>diagTypes.indexOf(it.issue_type)<0);
   const patchRow=(idx,patch)=>onPatch&&onPatch({formula:res.formula.map((r,j)=>j===idx?{...r,...patch}:r)});
@@ -1284,12 +1453,23 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
         {guard.ok?"كل الفحوص المتاحة نجحت، والحفظ مسموح.":"التحقق فشل: الحفظ موقوف حتى تصحّح الأخطاء أدناه. لا يصحّح التطبيق التركيبة تلقائياً."}
       </p>
       <div className="space-y-2">
-        {guard.checks.map(c=><div key={c.id} className="text-sm pr-3" style={{borderRight:"3px solid "+(GUARD_STATUS[c.status]||"#8aa0a6")}}>
-          <span className="font-bold" style={{color:GUARD_STATUS[c.status]||"#8aa0a6"}}>{GUARD_STATUS_LABEL[c.status]||c.status}</span>
-          <span className="text-[#dfe7e3]"> · {c.label}</span>
-          <div className="text-xs text-[#8aa0a6] mt-0.5 leading-relaxed">{c.detail}</div>
-        </div>)}
+        {guard.checks.map(c=>{
+          const sugg=(applyIdx.byCheck[c.id]||[]);
+          const notes=(applyIdx.notes[c.id]||[]);
+          return <div key={c.id} className="text-sm pr-3" style={{borderRight:"3px solid "+(GUARD_STATUS[c.status]||"#8aa0a6")}}>
+            <span className="font-bold" style={{color:GUARD_STATUS[c.status]||"#8aa0a6"}}>{GUARD_STATUS_LABEL[c.status]||c.status}</span>
+            <span className="text-[#dfe7e3]"> · {c.label}</span>
+            <div className="text-xs text-[#8aa0a6] mt-0.5 leading-relaxed">{c.detail}</div>
+            {sugg.length>0&&<div className="mt-1.5 flex flex-wrap gap-1.5 noprint" role="group" aria-label={"اقتراحات جاهزة لـ "+c.label}>
+              {sugg.map(sg=><button key={sg.id} type="button" className="btn2 text-[11px] py-1 px-2" title={sg.detail} onClick={()=>onApply&&onApply(sg)}><Icon name="check" size={12}/>{sg.label}</button>)}
+            </div>}
+            {sugg.length===1&&<p className="text-[11px] text-[#8aa0a6] mt-1 leading-relaxed">{sugg[0].detail}</p>}
+            {sugg.length>1&&<p className="text-[11px] text-[#8aa0a6] mt-1 leading-relaxed">كل زر يستبدل اسم السطر بمرشح واحد فقط من الأسماء الموجودة في بيانات التطبيق؛ والباقي يبقى كما هو.</p>}
+            {notes.map((t,ti)=><p key={"n"+ti} className="text-[11px] mt-1 leading-relaxed" style={{color:"#8aa0a6"}}>{t}</p>)}
+          </div>;
+        })}
       </div>
+      {(Object.keys(applyIdx.byCheck).length>0||Object.keys(applyIdx.notes).length>0)&&<p className="text-[11px] text-[#8aa0a6] mt-2 leading-relaxed">أزرار «تطبيق الاقتراح» تعمل بنقرة منك فقط: لا تعديل تلقائي عند فتح التركيبة ولا أثناء التحقق. كل نقرة تغيّر السطر المذكور ثم تعيد التطبيع والتحقق بالكامل. {applyIdx.sourceNote}</p>}
       {guard.volumes.length>0&&<div className="mt-3">
         <p className="text-xs text-[#8aa0a6] mb-1">الحجم المحسوب بكثافة كل خامة:</p>
         <ul className="list-disc pr-5 text-xs space-y-0.5">{guard.volumes.map((v,i)=><li key={i}>{v.name}: {fmtNum(v.ml,1)} مل (كثافة {fmtNum(v.density,3)} كجم/لتر)</li>)}</ul>
@@ -1473,7 +1653,7 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
       {onCopy&&<button className="btn2" onClick={onCopy}><Icon name="copy" size={16}/>نسخ التركيبة والـ SOP</button>}
       {onPrint&&<button className="btn2" onClick={onPrint}><Icon name="printer" size={16}/>طباعة / حفظ PDF</button>}
       {onSave&&<button className="btn" onClick={onSave} disabled={!guard.ok} title={guard.ok?"احفظ التركيبة في الخزنة":"الحفظ موقوف: بوابة التحقق فشلت"} style={guard.ok?undefined:{opacity:0.45,cursor:"not-allowed"}}><Icon name="save" size={16}/>احفظ في الخزنة</button>}
-      {onSave&&!guard.ok&&<p className="text-xs text-[#e5604f] w-full">الحفظ موقوف لأن بوابة التحقق فشلت. صحّح التركيبة وأعد التحليل، ثم احفظ.</p>}
+      {onSave&&!guard.ok&&<p className="text-xs text-[#e5604f] w-full">الحفظ موقوف لأن بوابة التحقق فشلت. صحّح التركيبة وأعد التحليل، ثم احفظ. لا يُصلح التطبيق أي سطر من تلقاء نفسه.</p>}
     </div>}
   </div>;
 }
@@ -1869,6 +2049,32 @@ function App(){
     setHistOpen(false);
   }
   const deleteHistory=id=>setHistory(h=>h.filter(x=>x.id!==id));
+
+  /* تطبيق اقتراح بنقرة المستخدم فقط: يغيّر السطر المعني، ثم normalizeFormulaData
+     ثم validateFormulation عبر إعادة العرض، فيتحدّث الوزن والحجم والبوابة وحالة الحفظ. */
+  function applySuggestion(sg){
+    if(!sg||typeof sg.apply!=="function") return;
+    setResult(r=>{
+      if(!r) return r;
+      const nextFormula=sg.apply(r.formula);
+      const batchG=(Number(r.size)||1)*1000;
+      const norm=normalizeFormulaData({title:r.title,audit:cleanGeneratedAudit(r.audit),formula:nextFormula,sop:r.sop,qc:r.qc,formulation_type:r.formulation_type},batchG);
+      return {...r,...norm,sector:r.sector,size:r.size};
+    });
+    setToastMsg("تم تطبيق الاقتراح: أُعيد التطبيع والتحقق بالكامل.");
+  }
+
+  /* خامات يعرفها التطبيق فعلاً: أمثلة التطبيق + السجل + الخزنة + التركيبة المعروضة. */
+  const appMaterials=(()=>{
+    const out=[];
+    const pushRows=rows=>{ if(Array.isArray(rows)) rows.forEach(r=>{ if(r&&typeof r==="object") out.push(r); }); };
+    DEMOS.forEach(d=>pushRows(d&&d.d&&d.d.formula));
+    (history||[]).forEach(h=>pushRows(h&&h.result&&h.result.formula));
+    (items||[]).forEach(it=>pushRows(it&&it.formula));
+    if(result) pushRows(result.formula);
+    return out;
+  })();
+
   const clearHistory=()=>setHistory([]);
 
   const backupFileRef=useRef(null);
@@ -1956,6 +2162,7 @@ function App(){
         onCopy={async()=>{const ok=await copyText(formatText(result,parseDensity(result?.qc?.density)));setToastMsg(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ، انسخ يدوياً");}}
         onPrint={()=>window.print()}
         onSave={()=>onSave(result)}
+        onApply={applySuggestion} appMaterials={appMaterials}
         onPatch={patch=>setResult(r=>{if(!r) return r; const next={...r,...patch}; return {...next,formulation_type:normalizeFormulationType(next.formulation_type),formula:normalizeIngredientRows(next.formula,(Number(r.size)||1)*1000)};})}/>}
     </>}
     {view==="compat"&&<Compat demo={demo} provider={provider} apiKey={apiKey} a={compatA} setA={setCompatA} b={compatB} setB={setCompatB} out={compatOut} setOut={setCompatOut}/>}
