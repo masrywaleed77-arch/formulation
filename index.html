@@ -73,7 +73,8 @@ const ICONS={
   eye:"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
   eyeOff:"M17.9 17.9A10.8 10.8 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A10.9 10.9 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22",
   chat:"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
-  send:"M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"
+  send:"M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z",
+  image:"M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21"
 };
 const Icon=({name,size=18})=>(
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{flexShrink:0}}>
@@ -95,7 +96,12 @@ const SYS=`أنت كبير المهندسين الكيميائيين ومطور 
 
 const SYS_COMPAT=`أنت خبير توافق كيميائي. أجب JSON فقط بدون أي نص آخر: {"verdict":"safe|risky|danger","condition":"شرط الخلط الآمن وترتيب الإضافة أو الـ pH","reason":"السبب الكيميائي","alternative":"بديل متوفر في السوق المصري إن لزم"}`;
 
-const SYS_CHAT=`أنت كبير مهندسي تركيبات كيميائية ومستشار عملي في المصانع والمعامل (أسمدة ومخصبات، مستحضرات تجميل وعناية بالشعر، منظفات صناعية، وكيمياء عامة). أجب بالعربية بوضوح ودقة عملية: وضح السبب الكيميائي، والبدائل المتوفرة في السوق، وترتيب الإضافة أو ضبط الـ pH أو الاحتياطات، ولا تبالغ في المقدمات. إذا وُجدت تركيبة حالية في السياق، اربط إجابتك بها مباشرة.`;
+const SYS_CHAT=`أنت دكتور كيميائي وخبير صياغة تركيبات ومذيبات في المعامل والمصانع (أسمدة ومخصبات، مستحضرات تجميل وعناية بالشعر، منظفات صناعية، وكيمياء عامة).
+أجب بالعربية بوضوح ودقة عالية كعالم وممارس عملي في آنٍ واحد:
+- اشرح "السبب الكيميائي والفيزيائي" (قطبية المذيب، الذوبانية، التأين، التخلّب، الترسيب، الـ pH، اللزوجة، الثبات الطوري).
+- وضّح "التطبيق العملي والبدائل" (ترتيب الإضافة، الحرارة، المذيبات والبدائل المتوفرة في السوق، واحتياطات الأمان).
+- إذا أُرفقت صور: افحصها بصرياً وحدد المشاكل الظاهرة فقط، ولا تجزم بما لا تراه؛ وإن لم تكن الصورة كافية للحكم فقل ذلك واطلب الصورة البديلة المناسبة.
+- اربط إجابتك مباشرة بالتركيبة الحالية وبياناتها إذا كانت معروضة في السياق، وتجنب المقدمات الإنشائية الطويلة.`;
 
 function normalizeFormulaData(rawObj){
   const src=(rawObj&&typeof rawObj==="object")?rawObj:{};
@@ -149,29 +155,57 @@ function normalizeFormulaData(rawObj){
   return {title,audit,formula,sop,qc};
 }
 
-async function callRawAI(provider,key,instr,userText){
+async function callRawAI(provider,key,instr,userText,images=[]){
   const text=instr+"\n\n"+userText;
   let raw;
   if(provider==="gemini"){
+    const parts=[{text}, ...images.map(img=>({inline_data:{mime_type:img.mime,data:img.data}}))];
     const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{
       method:"POST",
       headers:{"Content-Type":"application/json","x-goog-api-key":key},
-      body:JSON.stringify({contents:[{parts:[{text}]}]})
+      body:JSON.stringify({contents:[{parts}]})
     });
     const j=await r.json();
     if(!r.ok) throw new Error((j.error&&j.error.message)||"فشل الاتصال بـ Gemini، تأكد من المفتاح.");
     raw=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts||[]).map(p=>p.text||"").join("");
   }else{
+    const content=[
+      ...images.map(img=>({type:"image",source:{type:"base64",media_type:img.mime,data:img.data}})),
+      {type:"text",text}
+    ];
     const r=await fetch("https://api.anthropic.com/v1/messages",{
       method:"POST",
       headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
-      body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:4000,messages:[{role:"user",content:text}]})
+      body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:4000,messages:[{role:"user",content}]})
     });
     const j=await r.json();
     if(!r.ok) throw new Error((j.error&&j.error.message)||"فشل الاتصال بـ Claude، تأكد من المفتاح.");
     raw=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text||"").join("");
   }
   return raw;
+}
+
+async function compressImage(file){
+  return new Promise((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>{
+      const img=new Image();
+      img.onload=()=>{
+        const max=1280;
+        const s=Math.min(1,max/Math.max(img.width,img.height));
+        const w=Math.round(img.width*s), h=Math.round(img.height*s);
+        const c=document.createElement("canvas");
+        c.width=w; c.height=h;
+        c.getContext("2d").drawImage(img,0,0,w,h);
+        const url=c.toDataURL("image/jpeg",0.85);
+        resolve({preview:url,mime:"image/jpeg",data:url.split(",")[1]});
+      };
+      img.onerror=()=>reject(new Error("تعذّر قراءة الصورة، جرّب صورة أخرى."));
+      img.src=reader.result;
+    };
+    reader.onerror=()=>reject(new Error("تعذّر قراءة الملف."));
+    reader.readAsDataURL(file);
+  });
 }
 
 async function askAI(provider,key,instr,userText){
@@ -373,88 +407,144 @@ function Drawer({open,onClose,side,title,icon,children}){
   </div>;
 }
 
+const CHAT_PROMPTS=["المذيبات والذوبانية","ترتيب الإضافة والـ pH","بدائل السوق المصري"];
 function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size}){
   const [msgs,setMsgs]=useState(()=>[
-    {role:"assistant",text:"أهلاً بك يا هندسة. اسألني في أي نقطة تخص التركيبة الحالية أو البدائل أو ترتيب الإضافة أو ضبط الـ pH والكثافة."}
+    {role:"assistant",text:"أهلاً بك يا هندسة. أنا معك كدكتور كيميائي وصياغة: اسألني في المذيبات والذوبانية، أو أسباب الترسيب والتعكير، أو ترتيب الإضافة والـ pH، أو ارفع صورة لأي تشغيلة لأحللها بصرياً."}
   ]);
   const [input,setInput]=useState("");
+  const [files,setFiles]=useState([]);
   const [busy,setBusy]=useState(false);
   const [err,setErr]=useState("");
   const endRef=useRef(null);
 
   useEffect(()=>{
     if(open && endRef.current) endRef.current.scrollIntoView({behavior:"smooth"});
-  },[msgs,open]);
+  },[msgs,open,busy]);
+
+  useEffect(()=>{
+    if(!open) return;
+    const prev=document.body.style.overflow;
+    document.body.style.overflow="hidden";
+    return ()=>{document.body.style.overflow=prev;};
+  },[open]);
+
+  if(!open) return null;
 
   function buildContextPrompt(){
     const parts=["القطاع الحالي: "+sectorName(sector),"حجم التشغيلة المحدد: "+size+" لتر/كجم"];
     if(activeResult){
       parts.push("التركيبة الحالية: "+activeResult.title);
       if(Array.isArray(activeResult.formula)){
-        parts.push("مكونات التركيبة: "+activeResult.formula.map(r=>`${r.name} (${r.pct}%)`).join("، "));
+        parts.push("مكونات التركيبة: "+activeResult.formula.map(r=>`${r.name} (${r.inci}) [${r.pct}%] — ${r.func}`).join(" | "));
       }
       if(activeResult.qc?.ph) parts.push("الـ pH المستهدف: "+activeResult.qc.ph);
       if(activeResult.qc?.density) parts.push("الكثافة المتوقعة: "+activeResult.qc.density);
+      if(Array.isArray(activeResult.audit)&&activeResult.audit.length){
+        parts.push("ملاحظات التدقيق الحالية: "+activeResult.audit.map(a=>a.text).join(" / "));
+      }
     }else{
       parts.push("لا توجد تركيبة مُحلّلة معروضة حالياً.");
     }
     return parts.join("\n");
   }
 
-  async function sendMsg(e){
-    if(e) e.preventDefault();
+  async function addFiles(e){
+    const list=Array.from(e.target.files||[]).filter(f=>f.type.startsWith("image/"));
+    e.target.value="";
+    const room=4-files.length;
+    if(room<=0){setErr("الحد الأقصى 4 صور في الرسالة الواحدة.");return;}
+    try{
+      const out=[];
+      for(const f of list.slice(0,room)){ out.push(await compressImage(f)); }
+      setFiles(p=>[...p,...out]);
+      setErr("");
+    }catch(ex){
+      setErr(ex.message||"تعذّر إضافة الصورة.");
+    }
+  }
+
+  async function sendMsg(e,customText=""){
+    if(e&&e.preventDefault) e.preventDefault();
     setErr("");
-    const q=input.trim();
-    if(!q) return;
+    const q=(customText||input).trim();
+    const sentImages=customText?[]:files;
+    if(!q&&sentImages.length===0) return;
     if(!apiKey.trim()){
-      setErr("أدخل مفتاح API من القائمة الجانبية أولاً للتحدث مع المساعد.");
+      setErr("أدخل مفتاح API من القائمة الجانبية أولاً للتحدث مع الدكتور الكيميائي.");
       return;
     }
-    const nextMsgs=[...msgs,{role:"user",text:q}];
+    const userText=q||"حلّل الصور المرفقة وحدد أي مشكلة ظاهرة فيها.";
+    const nextMsgs=[...msgs,{role:"user",text:userText,images:sentImages.map(f=>f.preview)}];
     setMsgs(nextMsgs);
-    setInput("");
+    if(!customText){ setInput(""); setFiles([]); }
     setBusy(true);
     try{
-      const convo=nextMsgs.slice(-6).map(m=>(m.role==="user"?"المهندس: ":"المستشار: ")+m.text).join("\n");
-      const prompt=buildContextPrompt()+"\n\nسجل الحوار الأخير:\n"+convo+"\n\nأجب على آخر سؤال للمهندس مباشرة.";
-      const reply=await callRawAI(provider,apiKey,SYS_CHAT,prompt);
-      setMsgs([...nextMsgs,{role:"assistant",text:(reply||"").trim()||"لم يصل رد نصي، جرّب صياغة السؤال بشكل أوضح."}]);
+      const convo=nextMsgs.slice(-6).map(m=>(m.role==="user"?"السائل: ":"الدكتور الكيميائي: ")+m.text).join("\n");
+      const imgInstr=sentImages.length
+        ? "\n\nمهمة الصور: افحص الصورة فحصاً بصرياً دقيقاً وحدد المشاكل الظاهرة (ترسيب، تعكير، فصل أطوار، تكتل، تغير لون، عدم تجانس، فقاعات، تلوث، عيوب تعبئة أو غلق، تآكل). لكل مشكلة: الاحتمال الكيميائي أو الفيزيائي للسبب، ودرجة الخطورة، والخطوات العملية للتصحيح. إذا كانت الصورة غير واضحة أو لا تكفي للحكم فاذكر ذلك وما الصورة المطلوبة بدلاً منها."
+        : "";
+      const prompt=buildContextPrompt()+"\n\nسجل الحوار الأخير:\n"+convo+imgInstr+"\n\nأجب على آخر سؤال بدقة كيميائية وعملية مباشرة.";
+      const reply=await callRawAI(provider,apiKey,SYS_CHAT,prompt,sentImages.map(f=>({mime:f.mime,data:f.data})));
+      setMsgs([...nextMsgs,{role:"assistant",text:(reply||"").trim()||"لم يصل رد نصي، جرّب صياغة السؤال بشكل أوضح أو صورة أوضح."}]);
     }catch(ex){
       setErr(ex instanceof TypeError?"تعذّر الاتصال بالـ API. تأكد من فتح الموقع من GitHub Pages أو Vercel ومن صحة المفتاح.":(ex.message||"حدث خطأ أثناء الاتصال."));
     }
     setBusy(false);
   }
 
-  if(!open) return null;
-  return <div className="fixed inset-0 z-50 noprint flex items-end sm:items-center justify-center p-2 sm:p-4">
-    <div onClick={onClose} className="fixed inset-0 bg-black/70"></div>
-    <div className="relative z-10 panel w-full max-w-lg max-h-[82vh] flex flex-col overflow-hidden">
+  const QUICK=[
+    ["المذيبات والذوبانية",CHAT_PROMPTS[0]],
+    ["ترتيب الإضافة والـ pH",CHAT_PROMPTS[1]],
+    ["بدائل السوق المصري",CHAT_PROMPTS[2]]
+  ];
+
+  return <div className="fixed inset-0 z-50 noprint flex flex-col bg-[#0b1114]" style={{paddingTop:"env(safe-area-inset-top,0px)",paddingBottom:"env(safe-area-inset-bottom,0px)"}}>
+    <div className="flex flex-col flex-1 min-h-0 w-full max-w-2xl mx-auto">
       <div className="flex items-center justify-between p-3 border-b border-[#1f2e33]">
         <div className="flex items-center gap-2">
           <Icon name="chat"/>
           <div>
-            <h3 className="font-bold text-sm text-[#e9b949]">مستشار التركيبات المباشر</h3>
-            <p className="text-[11px] text-[#8aa0a6]">{activeResult?("متصل بتركيبة: "+activeResult.title):"سؤال فني عام ("+sectorName(sector)+")"}</p>
+            <h3 className="font-bold text-sm text-[#e9b949]">مستشار التركيبات والمذيبات</h3>
+            <p className="text-[11px] text-[#8aa0a6]">{activeResult?("متصل بتركيبة: "+activeResult.title):"استشارة كيميائية عامة ("+sectorName(sector)+")"}</p>
           </div>
         </div>
         <div className="flex items-center gap-1.5">
-          <button type="button" className="btn2 text-xs py-1 px-2" onClick={()=>setMsgs([{role:"assistant",text:"تم بدء محادثة جديدة. ما الذي تريد الاستفسار عنه؟"}])}>مسح</button>
+          <button type="button" className="btn2 text-xs py-1 px-2" onClick={()=>{setMsgs([{role:"assistant",text:"تم بدء محادثة جديدة. ما السؤال أو الصورة التي تريد مناقشتها؟"}]);setFiles([]);setErr("");}}>مسح</button>
           <button type="button" className="btn2 p-1.5" onClick={onClose} aria-label="إغلاق الشات"><Icon name="x" size={16}/></button>
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-sm">
-        {msgs.map((m,i)=><div key={i} className={"p-2.5 rounded-lg leading-relaxed whitespace-pre-line "+(m.role==="user"?"bg-[#e9b949] text-[#0b1114] font-medium mr-6":"bg-[#0b1114] border border-[#1f2e33] text-[#dfe7e3] ml-6")}>
+      <div className="px-3 pt-2.5 pb-2 flex flex-wrap gap-1.5 border-b border-[#1f2e33]/70">
+        {QUICK.map(([label,qp],idx)=><button key={idx} type="button" disabled={busy} onClick={()=>sendMsg(null,qp)} className="btn2 text-[11px] py-1 px-2 leading-snug">{label}</button>)}
+      </div>
+
+      <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5 text-sm">
+        {msgs.map((m,i)=><div key={i} className={"p-2.5 rounded-lg leading-relaxed whitespace-pre-line "+(m.role==="user"?"bg-[#e9b949] text-[#0b1114] font-medium mr-10":"bg-[#121c20] border border-[#1f2e33] text-[#dfe7e3] ml-10")}>
+          {m.images&&m.images.length>0&&<div className="flex flex-wrap gap-1.5 mb-2">
+            {m.images.map((src,j)=><img key={j} src={src} alt="صورة مرفقة" className="h-24 w-24 object-cover rounded-md"/>)}
+          </div>}
           {m.text}
         </div>)}
-        {busy&&<div className="text-xs text-[#e9b949] px-2">جاري إعداد الرد الفني...</div>}
+        {busy&&<div className="text-xs text-[#e9b949] px-2">جاري التحليل الكيميائي وفحص الصور...</div>}
         {err&&<div className="text-xs text-[#e5604f] bg-[#1b1113] border border-[#4e2227] p-2 rounded-lg">{err}</div>}
         <div ref={endRef}/>
       </div>
 
-      <form onSubmit={sendMsg} className="p-3 border-t border-[#1f2e33] flex gap-2">
-        <input className="inp text-sm" placeholder="مثال: ليه أضفت الستريك قبل MKP؟ أو إيه بديل الخامة؟" value={input} onChange={e=>setInput(e.target.value)} disabled={busy}/>
-        <button type="submit" className="btn px-3" disabled={busy||!input.trim()} aria-label="إرسال"><Icon name="send" size={16}/></button>
+      {files.length>0&&<div className="px-3 pt-2 flex flex-wrap gap-2 border-t border-[#1f2e33]">
+        {files.map((f,i)=><div key={i} className="relative">
+          <img src={f.preview} alt="معاينة" className="h-14 w-14 object-cover rounded-lg border border-[#2a3d43]"/>
+          <button type="button" onClick={()=>setFiles(files.filter((_,j)=>j!==i))} className="absolute -top-1.5 -left-1.5 bg-[#e5604f] text-white rounded-full p-0.5" aria-label="إزالة الصورة"><Icon name="x" size={12}/></button>
+        </div>)}
+      </div>}
+
+      <form onSubmit={sendMsg} className="p-3 border-t border-[#1f2e33] flex gap-2 items-center">
+        <label className={"btn2 px-3 cursor-pointer "+(busy?"opacity-50 pointer-events-none":"")} aria-label="إضافة صورة للتحليل">
+          <Icon name="image" size={18}/>
+          <input type="file" accept="image/*" multiple className="hidden" onChange={addFiles} disabled={busy}/>
+        </label>
+        <input className="inp text-sm" placeholder="اسأل أو ارفع صورة للتحليل..." value={input} onChange={e=>setInput(e.target.value)} disabled={busy}/>
+        <button type="submit" className="btn px-3" disabled={busy||(!input.trim()&&files.length===0)} aria-label="إرسال"><Icon name="send" size={16}/></button>
       </form>
     </div>
   </div>;
