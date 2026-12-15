@@ -28,8 +28,9 @@ body{background:#0b1114;color:#dfe7e3;font-family:'IBM Plex Sans Arabic',system-
 .btn2{border:1px solid #2a3d43;border-radius:8px;padding:6px 10px;color:#dfe7e3;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn:disabled,.btn2:disabled{opacity:.5}
 .chip-on{background:#e9b949;color:#0b1114;border-color:#e9b949}
-.tbl{width:100%;border-collapse:collapse;font-size:14px}
-.tbl th,.tbl td{padding:6px;border-bottom:1px solid #1f2e33;text-align:right;vertical-align:top}
+.tbl{width:100%;border-collapse:collapse;font-size:13px}
+.tbl th,.tbl td{padding:7px 6px;border-bottom:1px solid #1f2e33;text-align:right;vertical-align:top}
+.chat-fab{position:fixed;bottom:18px;left:18px;z-index:45;width:54px;height:54px;border-radius:9999px;background:#e9b949;color:#0b1114;box-shadow:0 8px 24px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;font-weight:700}
 @media print{
   body{background:#fff;color:#000}
   .noprint{display:none!important}
@@ -41,13 +42,12 @@ body{background:#0b1114;color:#dfe7e3;font-family:'IBM Plex Sans Arabic',system-
 <body>
 <div id="root"></div>
 <script type="text/babel">
-const {useState,useEffect}=React;
+const {useState,useEffect,useRef}=React;
 
 const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const jsonLs=k=>{try{return JSON.parse(ls(k,"[]"))}catch(e){return []}};
 
-/* Lucide-style icons (stroke icons drawn inline, no external dependency) */
 const ICONS={
   flask:"M10 2v7.31M14 9.3V2M8.5 2h7M14 9.3a6.5 6.5 0 1 1-4 0M5.52 16h12.96",
   beaker:"M4.5 3h15M6 3v16a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3M6 14h12",
@@ -62,7 +62,6 @@ const ICONS={
   check:"M20 6L9 17l-5-5",
   shield:"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
   key:"M15 7a4 4 0 1 1-6.9 2.8L3 16v3h3l1-1v-2h2l1.5-1.5A4 4 0 0 1 15 7zM16.5 7.5h.01",
-  clock:"M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM12 6v6l4 2",
   search:"M11 3a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM21 21l-4.35-4.35",
   layers:"M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5",
   archive:"M21 8v13H3V8M1 3h22v5H1zM10 12h4",
@@ -72,7 +71,9 @@ const ICONS={
   history:"M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5M12 7v5l3 2",
   x:"M18 6L6 18M6 6l12 12",
   eye:"M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
-  eyeOff:"M17.9 17.9A10.8 10.8 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A10.9 10.9 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22"
+  eyeOff:"M17.9 17.9A10.8 10.8 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A10.9 10.9 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22",
+  chat:"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+  send:"M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"
 };
 const Icon=({name,size=18})=>(
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{flexShrink:0}}>
@@ -91,22 +92,90 @@ const sectorIcon=k=>(SECTORS.find(s=>s[0]===k)||SECTORS[3])[2];
 const SYS=`أنت كبير المهندسين الكيميائيين ومطور التركيبات الصناعية. قواعد صارمة: مجموع النسب 100% بالضبط. اذكر الاسم التجاري المتداول في السوق المصري بجانب الاسم العلمي (INCI/IUPAC). لا تجامل في الأخطاء الكيميائية الخطيرة، وصحّحها فوراً. قدم بدائل عملية متوفرة في السوق. أعد JSON فقط بدون أي نص قبله أو بعده بهذا الشكل:
 {"title":"","audit":[{"level":"ok|warn|danger","text":""}],"formula":[{"name":"","inci":"","pct":0,"func":"","price":0}],"sop":[{"step":"","temp":"","speed":"","wait":""}],"qc":{"ph":"","density":"","ppe":[""],"warnings":[""]}}
 السعر price بالجنيه المصري للكيلو وهو تقديري.`;
+
 const SYS_COMPAT=`أنت خبير توافق كيميائي. أجب JSON فقط بدون أي نص آخر: {"verdict":"safe|risky|danger","condition":"شرط الخلط الآمن وترتيب الإضافة أو الـ pH","reason":"السبب الكيميائي","alternative":"بديل متوفر في السوق المصري إن لزم"}`;
 
-async function askAI(provider,key,instr,userText){
+const SYS_CHAT=`أنت كبير مهندسي تركيبات كيميائية ومستشار عملي في المصانع والمعامل (أسمدة ومخصبات، مستحضرات تجميل وعناية بالشعر، منظفات صناعية، وكيمياء عامة). أجب بالعربية بوضوح ودقة عملية: وضح السبب الكيميائي، والبدائل المتوفرة في السوق، وترتيب الإضافة أو ضبط الـ pH أو الاحتياطات، ولا تبالغ في المقدمات. إذا وُجدت تركيبة حالية في السياق، اربط إجابتك بها مباشرة.`;
+
+function normalizeFormulaData(rawObj){
+  const src=(rawObj&&typeof rawObj==="object")?rawObj:{};
+  const title=String(src.title||"تركيبة كيميائية").trim()||"تركيبة كيميائية";
+  const formulaArr=Array.isArray(src.formula)?src.formula:[];
+  const formula=formulaArr.map((r,idx)=>{
+    const item=(r&&typeof r==="object")?r:{};
+    const pctNum=Number(item.pct);
+    const priceNum=Number(item.price);
+    return {
+      name:String(item.name||("خامة "+(idx+1))).trim()||("خامة "+(idx+1)),
+      inci:String(item.inci||"—").trim()||"—",
+      pct:Number.isFinite(pctNum)?pctNum:0,
+      func:String(item.func||"—").trim()||"—",
+      price:Number.isFinite(priceNum)&&priceNum>=0?priceNum:0
+    };
+  });
+  const totalPct=formula.reduce((a,r)=>a+Number(r.pct||0),0);
+  const auditArr=Array.isArray(src.audit)?src.audit:[];
+  const audit=auditArr.map(a=>{
+    const obj=(a&&typeof a==="object")?a:{};
+    const lv=["ok","warn","danger"].includes(obj.level)?obj.level:"warn";
+    return {level:lv,text:String(obj.text||"").trim()};
+  }).filter(a=>a.text);
+
+  if(formula.length===0){
+    audit.unshift({level:"danger",text:"لم يرد جدول خامات مكتمل من النموذج؛ يرجى إعادة المحاولة أو مراجعة الصياغة."});
+  }else if(Math.abs(totalPct-100)>=0.01){
+    audit.unshift({level:"danger",text:`مجموع نسب التركيبة يساوي ${totalPct.toFixed(2)}% وليس 100%؛ راجع النسب وأعد المعايرة قبل التحضير.`});
+  }
+
+  const sopArr=Array.isArray(src.sop)?src.sop:[];
+  const sop=sopArr.map((s,i)=>{
+    const obj=(s&&typeof s==="object")?s:{};
+    return {
+      step:String(obj.step||("خطوة "+(i+1))).trim()||("خطوة "+(i+1)),
+      temp:String(obj.temp||"—").trim()||"—",
+      speed:String(obj.speed||"—").trim()||"—",
+      wait:String(obj.wait||"—").trim()||"—"
+    };
+  });
+
+  const qcRaw=(src.qc&&typeof src.qc==="object")?src.qc:{};
+  const qc={
+    ph:String(qcRaw.ph||"غير محدد").trim()||"غير محدد",
+    density:String(qcRaw.density||"≈ 1.00 g/mL").trim()||"≈ 1.00 g/mL",
+    ppe:Array.isArray(qcRaw.ppe)&&qcRaw.ppe.length?qcRaw.ppe.map(x=>String(x||"").trim()).filter(Boolean):["نظارة واقية","قفازات مناسبة"],
+    warnings:Array.isArray(qcRaw.warnings)?qcRaw.warnings.map(x=>String(x||"").trim()).filter(Boolean):[]
+  };
+
+  return {title,audit,formula,sop,qc};
+}
+
+async function callRawAI(provider,key,instr,userText){
   const text=instr+"\n\n"+userText;
   let raw;
   if(provider==="gemini"){
-    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{parts:[{text}]}]})});
+    const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","x-goog-api-key":key},
+      body:JSON.stringify({contents:[{parts:[{text}]}]})
+    });
     const j=await r.json();
     if(!r.ok) throw new Error((j.error&&j.error.message)||"فشل الاتصال بـ Gemini، تأكد من المفتاح.");
-    raw=j.candidates[0].content.parts.map(p=>p.text).join("");
+    raw=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts||[]).map(p=>p.text||"").join("");
   }else{
-    const r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:4000,messages:[{role:"user",content:text}]})});
+    const r=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},
+      body:JSON.stringify({model:"claude-sonnet-5-5",max_tokens:4000,messages:[{role:"user",content:text}]})
+    });
     const j=await r.json();
     if(!r.ok) throw new Error((j.error&&j.error.message)||"فشل الاتصال بـ Claude، تأكد من المفتاح.");
-    raw=j.content.filter(b=>b.type==="text").map(b=>b.text).join("");
+    raw=(j.content||[]).filter(b=>b.type==="text").map(b=>b.text||"").join("");
   }
+  return raw;
+}
+
+async function askAI(provider,key,instr,userText){
+  const raw=await callRawAI(provider,key,instr,userText);
   const s=raw.indexOf("{"),e=raw.lastIndexOf("}");
   if(s<0||e<0) throw new Error("لم يصل رد بصيغة صحيحة، حاول مرة أخرى.");
   return JSON.parse(raw.slice(s,e+1));
@@ -126,7 +195,6 @@ const findPair=(x,y)=>{
   return COMPAT.find(p=>(hit(p.a,lx)&&hit(p.b,ly))||(hit(p.a,ly)&&hit(p.b,lx)));
 };
 
-/* Demo library: realistic presets, each with full analysis (sums = 100%) */
 const DEMOS=[
 {id:"f1",sec:"fert",name:"سماد عالي الفوسفور للتجذير",d:{title:"محلول تجذير عالي الفوسفور",
   audit:[{level:"ok",text:"MKP واليوريا و Fe-EDTA متوافقة في وسط حمضي خفيف (pH 3.8 – 4.5)."},{level:"warn",text:"لا تضف نترات الكالسيوم إلى هذه التركيبة، فستترسب فوسفات الكالسيوم فوراً."}],
@@ -165,6 +233,18 @@ const DEMOS=[
   qc:{ph:"6.5 – 7.5",density:"≈ 0.99 g/mL",ppe:["نظارة واقية","قفازات"],warnings:["قابل للاشتعال","تجنب الاستنشاق المكثف"]}}}
 ];
 
+function parseDensity(qcDensity){
+  if(!qcDensity) return 1;
+  const m=String(qcDensity).match(/(\d+(?:\.\d+)?)/);
+  const val=m?parseFloat(m[1]):1;
+  return (val>0.3&&val<3)?val:1;
+}
+
+function fmtNum(n,dec=0){
+  if(!isFinite(n)) return "0";
+  return Number(n).toLocaleString("ar-EG",{minimumFractionDigits:0,maximumFractionDigits:dec});
+}
+
 function Card({title,icon,children,className=""}){
   return <section className={"panel p-4 mb-3 "+className}>
     <h3 className="font-bold text-[#e9b949] mb-3 flex items-center gap-2">{icon&&<Icon name={icon}/>}{title}</h3>
@@ -172,16 +252,23 @@ function Card({title,icon,children,className=""}){
   </section>;
 }
 
-function formatText(res){
-  const kg=res.size;
-  const lines=[res.title,"","— التركيبة ("+kg+" كجم/لتر تقريباً) —"];
-  res.formula.forEach(r=>lines.push(r.name+" ("+r.inci+") | "+r.pct+"% | "+Math.round(r.pct/100*kg*1000)+" جم | "+r.func));
+function formatText(res,density=1){
+  const batchKg=Number(res.size)||1;
+  const lines=[res.title,"","— التركيبة (أساس "+batchKg+" كجم/لتر | كثافة تقديرية "+density+" كجم/لتر) —"];
+  res.formula.forEach(r=>{
+    const pct=Number(r.pct)||0;
+    const gBatch=pct/100*batchKg*1000;
+    const g1Kg=pct*10;
+    const ml1L=(pct*10)/density;
+    lines.push(`${r.name} (${r.inci}) | ${pct}% | تشغيلة: ${fmtNum(gBatch,1)} جم | 1كجم: ${fmtNum(g1Kg,1)} جم | 1لتر: ${fmtNum(ml1L,1)} مل | ${r.func}`);
+  });
   lines.push("","— خطوات الخلط —");
   res.sop.forEach((s,i)=>lines.push((i+1)+". "+s.step+" | حرارة: "+s.temp+" | تقليب: "+s.speed+" | انتظار: "+s.wait));
   lines.push("","— الجودة والسلامة —","pH: "+res.qc.ph,"الكثافة: "+res.qc.density,"PPE: "+res.qc.ppe.join("، "));
   res.qc.warnings.forEach(w=>lines.push("تحذير: "+w));
   return lines.join("\n");
 }
+
 async function copyText(txt){
   try{ await navigator.clipboard.writeText(txt); return true; }
   catch(e){
@@ -190,28 +277,68 @@ async function copyText(txt){
 }
 
 function Result({res,onCopy,onSave,onPrint,demo}){
-  const total=res.formula.reduce((a,r)=>a+Number(r.pct),0);
+  const [unitMode,setUnitMode]=useState("batch");
+  const [density,setDensity]=useState(()=>parseDensity(res?.qc?.density));
+  useEffect(()=>{setDensity(parseDensity(res?.qc?.density));},[res]);
+
+  const total=res.formula.reduce((a,r)=>a+Number(r.pct||0),0);
   const ok=Math.abs(total-100)<0.01;
-  const kg=res.size;
+  const batchVal=Number(res.size)||1;
+  const dVal=Number(density)>0?Number(density):1;
+
+  const baseGrams=pct=>{
+    const p=Number(pct)||0;
+    if(unitMode==="1kg") return p*10;
+    if(unitMode==="1l") return (p*10)*dVal;
+    return (p/100)*batchVal*1000;
+  };
+
   return <div className="printable">
     {demo&&<div className="panel p-3 mb-3 text-sm text-[#e9b949] flex gap-2"><Icon name="info"/>تركيبة نموذجية للشرح، وليست معتمدة للتصنيع قبل اختبار معملي.</div>}
     <Card title={"الفحص والتصحيح الكيميائي: "+res.title} icon="shield">
       {res.audit.map((a,i)=><p key={i} className="text-sm mb-2 pr-3" style={{borderRight:"3px solid "+(LEVEL[a.level]||"#8aa0a6")}}>{a.text}</p>)}
     </Card>
-    <Card title="جدول التركيبة" icon="layers">
+    <Card title="جدول التركيبة والنسب (جرام / لتر / كيلو)" icon="layers">
+      <div className="flex flex-wrap items-center gap-2 mb-3 noprint">
+        <button type="button" onClick={()=>setUnitMode("batch")} className={"btn2 text-xs "+(unitMode==="batch"?"chip-on":"")}>التشغيلة ({fmtNum(batchVal,2)} كجم/لتر)</button>
+        <button type="button" onClick={()=>setUnitMode("1kg")} className={"btn2 text-xs "+(unitMode==="1kg"?"chip-on":"")}>لكل 1 كجم (وزني)</button>
+        <button type="button" onClick={()=>setUnitMode("1l")} className={"btn2 text-xs "+(unitMode==="1l"?"chip-on":"")}>لكل 1 لتر (حجمي)</button>
+      </div>
+      <div className="flex items-center gap-2 mb-3 noprint">
+        <label className="text-xs text-[#8aa0a6] whitespace-nowrap">الكثافة (كجم/لتر):</label>
+        <input type="number" min="0.4" max="2.5" step="0.01" className="inp py-1.5 text-sm max-w-[120px]" value={density} onChange={e=>setDensity(parseFloat(e.target.value)||1)} aria-label="الكثافة بالكيلوجرام لكل لتر"/>
+        <span className="text-xs text-[#8aa0a6]">تُستخدم للتحويل بين الجرام والملليلتر والكيلو</span>
+      </div>
       <div className="overflow-x-auto">
         <table className="tbl">
-          <thead><tr><th>الخامة (تجاري + علمي)</th><th>%</th><th>جرام / مل</th><th>الوظيفة</th></tr></thead>
-          <tbody>{res.formula.map((r,i)=><tr key={i}>
-            <td><b>{r.name}</b><div className="text-xs text-[#8aa0a6]">{r.inci}</div></td>
-            <td>{r.pct}</td>
-            <td>{Math.round(r.pct/100*kg*1000).toLocaleString("ar-EG")}</td>
-            <td>{r.func}</td>
-          </tr>)}</tbody>
+          <thead>
+            <tr>
+              <th>الخامة (تجاري + علمي)</th>
+              <th>%</th>
+              <th>جرام (جم)</th>
+              <th>مل / كجم</th>
+              <th>الوظيفة</th>
+            </tr>
+          </thead>
+          <tbody>{res.formula.map((r,i)=>{
+            const g=baseGrams(r.pct);
+            const ml=g/dVal;
+            const kg=g/1000;
+            return <tr key={i}>
+              <td><b>{r.name}</b><div className="text-xs text-[#8aa0a6]">{r.inci}</div></td>
+              <td>{r.pct}%</td>
+              <td><b>{fmtNum(g,g<10?2:1)}</b></td>
+              <td>
+                <div>{fmtNum(ml,ml<10?2:1)} مل</div>
+                <div className="text-xs text-[#8aa0a6]">{fmtNum(kg,3)} كجم</div>
+              </td>
+              <td>{r.func}</td>
+            </tr>;
+          })}</tbody>
         </table>
       </div>
       <p className="text-sm mt-3 flex items-center gap-2" style={{color:ok?"#6fd3a8":"#e5604f"}}><Icon name={ok?"check":"alert"} size={16}/>المجموع: {total.toFixed(2)}% {ok?"مطابق":"يجب أن يكون 100%"}</p>
-      <p className="text-xs text-[#8aa0a6]">الوزن بالمليلتر يساوي الجرام تقريباً عند كثافة 1 كجم/لتر؛ عدّل حسب الكثافة الفعلية.</p>
+      <p className="text-xs text-[#8aa0a6] mt-1">الحساب الوزني الأساسي بالجرام (% × الوزن الكلي ÷ 100)، والملليلتر يُحسب بقسمة الجرام على الكثافة ({fmtNum(dVal,2)} كجم/لتر). راجع الكثافة الفعلية للخامات والمحلول النهائي.</p>
     </Card>
     <Card title="بروتوكول الخلط" icon="beaker">
       <ol className="list-decimal pr-5 text-sm space-y-2">
@@ -246,6 +373,93 @@ function Drawer({open,onClose,side,title,icon,children}){
   </div>;
 }
 
+function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size}){
+  const [msgs,setMsgs]=useState(()=>[
+    {role:"assistant",text:"أهلاً بك يا هندسة. اسألني في أي نقطة تخص التركيبة الحالية أو البدائل أو ترتيب الإضافة أو ضبط الـ pH والكثافة."}
+  ]);
+  const [input,setInput]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [err,setErr]=useState("");
+  const endRef=useRef(null);
+
+  useEffect(()=>{
+    if(open && endRef.current) endRef.current.scrollIntoView({behavior:"smooth"});
+  },[msgs,open]);
+
+  function buildContextPrompt(){
+    const parts=["القطاع الحالي: "+sectorName(sector),"حجم التشغيلة المحدد: "+size+" لتر/كجم"];
+    if(activeResult){
+      parts.push("التركيبة الحالية: "+activeResult.title);
+      if(Array.isArray(activeResult.formula)){
+        parts.push("مكونات التركيبة: "+activeResult.formula.map(r=>`${r.name} (${r.pct}%)`).join("، "));
+      }
+      if(activeResult.qc?.ph) parts.push("الـ pH المستهدف: "+activeResult.qc.ph);
+      if(activeResult.qc?.density) parts.push("الكثافة المتوقعة: "+activeResult.qc.density);
+    }else{
+      parts.push("لا توجد تركيبة مُحلّلة معروضة حالياً.");
+    }
+    return parts.join("\n");
+  }
+
+  async function sendMsg(e){
+    if(e) e.preventDefault();
+    setErr("");
+    const q=input.trim();
+    if(!q) return;
+    if(!apiKey.trim()){
+      setErr("أدخل مفتاح API من القائمة الجانبية أولاً للتحدث مع المساعد.");
+      return;
+    }
+    const nextMsgs=[...msgs,{role:"user",text:q}];
+    setMsgs(nextMsgs);
+    setInput("");
+    setBusy(true);
+    try{
+      const convo=nextMsgs.slice(-6).map(m=>(m.role==="user"?"المهندس: ":"المستشار: ")+m.text).join("\n");
+      const prompt=buildContextPrompt()+"\n\nسجل الحوار الأخير:\n"+convo+"\n\nأجب على آخر سؤال للمهندس مباشرة.";
+      const reply=await callRawAI(provider,apiKey,SYS_CHAT,prompt);
+      setMsgs([...nextMsgs,{role:"assistant",text:(reply||"").trim()||"لم يصل رد نصي، جرّب صياغة السؤال بشكل أوضح."}]);
+    }catch(ex){
+      setErr(ex instanceof TypeError?"تعذّر الاتصال بالـ API. تأكد من فتح الموقع من GitHub Pages أو Vercel ومن صحة المفتاح.":(ex.message||"حدث خطأ أثناء الاتصال."));
+    }
+    setBusy(false);
+  }
+
+  if(!open) return null;
+  return <div className="fixed inset-0 z-50 noprint flex items-end sm:items-center justify-center p-2 sm:p-4">
+    <div onClick={onClose} className="fixed inset-0 bg-black/70"></div>
+    <div className="relative z-10 panel w-full max-w-lg max-h-[82vh] flex flex-col overflow-hidden">
+      <div className="flex items-center justify-between p-3 border-b border-[#1f2e33]">
+        <div className="flex items-center gap-2">
+          <Icon name="chat"/>
+          <div>
+            <h3 className="font-bold text-sm text-[#e9b949]">مستشار التركيبات المباشر</h3>
+            <p className="text-[11px] text-[#8aa0a6]">{activeResult?("متصل بتركيبة: "+activeResult.title):"سؤال فني عام ("+sectorName(sector)+")"}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button type="button" className="btn2 text-xs py-1 px-2" onClick={()=>setMsgs([{role:"assistant",text:"تم بدء محادثة جديدة. ما الذي تريد الاستفسار عنه؟"}])}>مسح</button>
+          <button type="button" className="btn2 p-1.5" onClick={onClose} aria-label="إغلاق الشات"><Icon name="x" size={16}/></button>
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto p-3 space-y-2.5 text-sm">
+        {msgs.map((m,i)=><div key={i} className={"p-2.5 rounded-lg leading-relaxed whitespace-pre-line "+(m.role==="user"?"bg-[#e9b949] text-[#0b1114] font-medium mr-6":"bg-[#0b1114] border border-[#1f2e33] text-[#dfe7e3] ml-6")}>
+          {m.text}
+        </div>)}
+        {busy&&<div className="text-xs text-[#e9b949] px-2">جاري إعداد الرد الفني...</div>}
+        {err&&<div className="text-xs text-[#e5604f] bg-[#1b1113] border border-[#4e2227] p-2 rounded-lg">{err}</div>}
+        <div ref={endRef}/>
+      </div>
+
+      <form onSubmit={sendMsg} className="p-3 border-t border-[#1f2e33] flex gap-2">
+        <input className="inp text-sm" placeholder="مثال: ليه أضفت الستريك قبل MKP؟ أو إيه بديل الخامة؟" value={input} onChange={e=>setInput(e.target.value)} disabled={busy}/>
+        <button type="submit" className="btn px-3" disabled={busy||!input.trim()} aria-label="إرسال"><Icon name="send" size={16}/></button>
+      </form>
+    </div>
+  </div>;
+}
+
 function QuickLab({sector,setSector,size,setSize,query,setQuery,preset,setPreset,demo,busy,err,onAnalyze}){
   const presets=DEMOS.filter(d=>d.sec===sector);
   return <div className="noprint">
@@ -258,8 +472,8 @@ function QuickLab({sector,setSector,size,setSize,query,setQuery,preset,setPreset
       <div className="grid grid-cols-2 gap-2 mb-3">
         {SIZES.map(([v,n])=><button key={v} onClick={()=>setSize(v)} className={"btn2 text-sm "+(size===v?"chip-on":"")}>{n}</button>)}
       </div>
-      <label className="text-sm block mb-1">حجم مخصص (لتر)</label>
-      <input type="number" min="0.1" step="0.1" className="inp" value={size} onChange={e=>setSize(Number(e.target.value)||0)} aria-label="حجم التشغيلة بالتر"/>
+      <label className="text-sm block mb-1">حجم مخصص (لتر / كجم)</label>
+      <input type="number" min="0.1" step="0.1" className="inp" value={size} onChange={e=>setSize(Number(e.target.value)||0)} aria-label="حجم التشغيلة"/>
     </Card>
     <Card title="الطلب" icon="flask">
       {demo?<>
@@ -277,10 +491,7 @@ function QuickLab({sector,setSector,size,setSize,query,setQuery,preset,setPreset
   </div>;
 }
 
-function Compat({demo,provider,apiKey}){
-  const [a,setA]=useState("");
-  const [b,setB]=useState("");
-  const [out,setOut]=useState(null);
+function Compat({demo,provider,apiKey,a,setA,b,setB,out,setOut}){
   const [busy,setBusy]=useState(false);
   const [err,setErr]=useState("");
 
@@ -321,9 +532,7 @@ function Compat({demo,provider,apiKey}){
   </div>;
 }
 
-function Costing(){
-  const [rows,setRows]=useState(()=>DEMOS[0].d.formula.map(r=>({name:r.name,pct:r.pct,price:r.price})));
-  const [batch,setBatch]=useState(200);
+function Costing({rows,setRows,batch,setBatch}){
   const kg=batch;
   const total=rows.reduce((s,r)=>s+(Number(r.pct)/100*kg*Number(r.price)),0);
   const pctSum=rows.reduce((s,r)=>s+Number(r.pct),0);
@@ -384,7 +593,7 @@ function Vault({items,setItems,toast}){
         <label className="text-sm block mb-1">ملاحظات التجربة</label>
         <textarea className="inp mb-3" rows={2} value={it.notes} placeholder="مثال: تمت التجربة على 2 لتر، اللون شفاف واللزوجة ممتازة" onChange={e=>upd(it.id,{notes:e.target.value})}/>
         <div className="flex flex-wrap gap-2">
-          <button className="btn2" onClick={async()=>{const ok=await copyText(formatText(it));toast(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ");}}><Icon name="copy" size={16}/>نسخ</button>
+          <button className="btn2" onClick={async()=>{const ok=await copyText(formatText(it,parseDensity(it?.qc?.density)));toast(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ");}}><Icon name="copy" size={16}/>نسخ</button>
           <button className="btn2" onClick={()=>printOne(it)}><Icon name="printer" size={16}/>طباعة / PDF</button>
           <button className="btn2 text-[#e5604f]" onClick={()=>setItems(items.filter(x=>x.id!==it.id))}><Icon name="trash" size={16}/>حذف</button>
         </div>
@@ -398,6 +607,7 @@ function App(){
   const [view,setView]=useState("lab");
   const [menuOpen,setMenuOpen]=useState(false);
   const [histOpen,setHistOpen]=useState(false);
+  const [chatOpen,setChatOpen]=useState(false);
   const [provider,setProvider]=useState(()=>ls("fv_provider","gemini"));
   const [apiKey,setApiKey]=useState(()=>ls("fv_key",""));
   const [demo,setDemo]=useState(()=>ls("fv_demo","1")==="1");
@@ -412,6 +622,13 @@ function App(){
   const [result,setResult]=useState(null);
   const [busy,setBusy]=useState(false);
   const [err,setErr]=useState("");
+
+  const [compatA,setCompatA]=useState("");
+  const [compatB,setCompatB]=useState("");
+  const [compatOut,setCompatOut]=useState(null);
+  const [costRows,setCostRows]=useState(()=>DEMOS[0].d.formula.map(r=>({name:r.name,pct:r.pct,price:r.price})));
+  const [costBatch,setCostBatch]=useState(200);
+
   const inPreview=(()=>{try{return window.self!==window.top||/claude\.ai$/.test(location.hostname)}catch(e){return true}})();
 
   useEffect(()=>{store("fv_provider",provider);store("fv_key",apiKey);store("fv_demo",demo?"1":"0");},[provider,apiKey,demo]);
@@ -430,7 +647,8 @@ function App(){
     let r,label;
     if(demo){
       const p=DEMOS.find(x=>x.id===preset)||DEMOS.find(x=>x.sec===sector);
-      r={...JSON.parse(JSON.stringify(p.d)),sector,size};
+      const norm=normalizeFormulaData(JSON.parse(JSON.stringify(p.d)));
+      r={...norm,sector,size};
       label=p.name;
     }else{
       if(!apiKey.trim()){setErr("أدخل مفتاح API أولاً، أو فعّل وضع المعاينة.");return;}
@@ -438,7 +656,8 @@ function App(){
       setBusy(true);
       try{
         const data=await askAI(provider,apiKey,SYS,"القطاع: "+sectorName(sector)+"\nحجم التشغيلة: "+size+" لتر (تُعامل كيلوجرام بكثافة 1)\nالطلب: "+query);
-        r={...data,sector,size};
+        const norm=normalizeFormulaData(data);
+        r={...norm,sector,size};
         label=query.trim();
       }catch(e){
         setErr(e instanceof TypeError?"تعذّر الاتصال بالـ API من هذه الصفحة. هذا غالباً بسبب بيئة المعاينة. ارفع الملف على GitHub Pages أو Vercel وجرّب من هناك.":(e.message||"حدث خطأ غير متوقع"));
@@ -448,11 +667,15 @@ function App(){
       setBusy(false);
     }
     setResult(r);
+    if(r.formula&&r.formula.length){
+      setCostRows(r.formula.map(x=>({name:x.name,pct:x.pct,price:x.price||0})));
+      setCostBatch(r.size||2);
+    }
     saveHistory(label,r);
   }
 
   function openHistory(it){
-    setResult(it.result);
+    setResult({...it.result,sector:it.sector,size:it.size});
     setSector(it.sector);
     setSize(it.size);
     setView("lab");
@@ -469,7 +692,7 @@ function App(){
   const NAV=[["lab","المختبر","flask"],["compat","التوافق الكيميائي","search"],["cost","التكلفة والتشغيلات","layers"],["vault","الخزنة","archive"]];
   const TITLES={lab:"مهندس التركيبات",compat:"التوافق الكيميائي",cost:"التكلفة والتشغيلات",vault:"خزنة التركيبات"};
 
-  return <div className="max-w-xl mx-auto p-3 pb-10">
+  return <div className="max-w-xl mx-auto p-3 pb-24">
     <header className="flex items-center justify-between mb-3 noprint">
       <button className="btn2" onClick={()=>setMenuOpen(true)} aria-label="فتح القائمة"><Icon name="menu"/></button>
       <h1 className="text-lg font-bold flex items-center gap-2"><Icon name="flask"/>{TITLES[view]}</h1>
@@ -485,13 +708,19 @@ function App(){
     {view==="lab"&&<>
       <QuickLab sector={sector} setSector={setSector} size={size} setSize={setSize} query={query} setQuery={setQuery} preset={preset} setPreset={setPreset} demo={demo} busy={busy} err={err} onAnalyze={analyze}/>
       {result&&<Result res={result} demo={demo}
-        onCopy={async()=>{const ok=await copyText(formatText(result));setToastMsg(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ، انسخ يدوياً");}}
+        onCopy={async()=>{const ok=await copyText(formatText(result,parseDensity(result?.qc?.density)));setToastMsg(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ، انسخ يدوياً");}}
         onPrint={()=>window.print()}
         onSave={()=>onSave(result)}/>}
     </>}
-    {view==="compat"&&<Compat demo={demo} provider={provider} apiKey={apiKey}/>}
-    {view==="cost"&&<Costing/>}
+    {view==="compat"&&<Compat demo={demo} provider={provider} apiKey={apiKey} a={compatA} setA={setCompatA} b={compatB} setB={setCompatB} out={compatOut} setOut={setCompatOut}/>}
+    {view==="cost"&&<Costing rows={costRows} setRows={setCostRows} batch={costBatch} setBatch={setCostBatch}/>}
     {view==="vault"&&<Vault items={items} setItems={setItems} toast={setToastMsg}/>}
+
+    <button type="button" className="chat-fab noprint" onClick={()=>setChatOpen(true)} aria-label="فتح شات المستشار الفني" title="اسأل المستشار الفني">
+      <Icon name="chat" size={22}/>
+    </button>
+
+    <ChatModal open={chatOpen} onClose={()=>setChatOpen(false)} provider={provider} apiKey={apiKey} activeResult={result} sector={sector} size={size}/>
 
     <Drawer open={menuOpen} onClose={()=>setMenuOpen(false)} side="right" title="القائمة" icon="menu">
       <div className="mb-4">
@@ -534,7 +763,7 @@ function App(){
       {history.length>0&&<button className="btn2 w-full mt-4 text-[#e5604f]" onClick={clearHistory}><Icon name="trash" size={16}/>مسح السجل بالكامل</button>}
     </Drawer>
 
-    {toastMsg&&<div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 panel px-4 py-2 text-sm text-[#6fd3a8] noprint z-50">{toastMsg}</div>}
+    {toastMsg&&<div role="status" className="fixed bottom-20 left-1/2 -translate-x-1/2 panel px-4 py-2 text-sm text-[#6fd3a8] noprint z-50">{toastMsg}</div>}
   </div>;
 }
 
