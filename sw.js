@@ -3,7 +3,7 @@
    - لا يتدخل أبداً في طلبات الـ API الخارجية (Gemini / Claude): يتركها للمتصفح كما هي.
    - غيّر رقم الإصدار عند أي تحديث لملفات الواجهة لإجبار المتصفح على تحميل النسخة الجديدة.
 */
-const VERSION = "fv-pwa-v10";
+const VERSION = "fv-pwa-v11";
 const SHELL = ["./", "./index.html", "./manifest.json", "./icons/icon-192.png", "./icons/icon-512.png"];
 const CDN_HOSTS = ["cdn.tailwindcss.com", "cdnjs.cloudflare.com", "fonts.googleapis.com", "fonts.gstatic.com"];
 

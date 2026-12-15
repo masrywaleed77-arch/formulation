@@ -96,7 +96,7 @@ const sectorIcon=k=>(SECTORS.find(s=>s[0]===k)||SECTORS[3])[2];
    نسخة القواعد 1.0.0. أي فحص لا تتوفر بياناته في نموذج الخامات الحالي
    يُعلَن كمتوقف (skipped) ولا تُخترع له قيم. */
 const GUARDRAILS={
-  "formulation_guardrails_version":"1.1.0",
+  "formulation_guardrails_version":"1.2.0",
   "mass_and_percentage_rules":{
     "total_percentage_target":100.0,
     "percentage_tolerance":0.01,
@@ -122,7 +122,7 @@ const GUARDRAILS={
     "polar_oily_pair":{
       "enabled":true,
       "polarities":["polar","non_polar_oily"],
-      "applies_to_roles":["main_solvent","co_solvent"],
+      "applies_to_roles":["primary_solvent","co_solvent","carrier"],
       "requires_coupling":true,
       "coupling_roles":["co_solvent"],
       "coupling_tags":["co_solvent","coupling_agent","emulsifier","emulsifier_anionic","emulsifier_nonionic","dispersant"],
@@ -139,6 +139,43 @@ const GUARDRAILS={
     },
     "tag_pair_rules":[],
     "suggest_addition_sequence":true
+  },
+  "ingredient_diagnostic_fields":{
+    "polarity":["polar","semi_polar","non_polar_oily"],
+    "polarity_aliases":{"non_polar":"non_polar_oily"},
+    "ph_sensitivity":["acid_sensitive","alkali_sensitive","neutral_stable","unknown"],
+    "role":["active","primary_solvent","co_solvent","carrier","emulsifier_anionic","emulsifier_nonionic","dispersant","stabilizer","other"],
+    "role_aliases":{"main_solvent":"primary_solvent","stabilizer_filler":"stabilizer","unknown":"other"},
+    "risk_flags":["crystallization_risk","ion_precipitation_risk","haze_risk","reaction_risk"],
+    "incompatible_with":"قائمة وسوم أو أسماء خامات"
+  },
+  "diagnosis_rules":{
+    "enabled":true,
+    "issue_types":["unwanted_reaction","clarity_haze","precipitation"],
+    "issue_map":{
+      "risk_flags":{
+        "reaction_risk":"unwanted_reaction",
+        "haze_risk":"clarity_haze",
+        "crystallization_risk":"precipitation",
+        "ion_precipitation_risk":"precipitation"
+      },
+      "conflicts":{
+        "acid_alkali":"unwanted_reaction",
+        "declared_incompatible":"unwanted_reaction",
+        "polar_oily_no_coupling":"clarity_haze",
+        "tag_pair_rules":"unwanted_reaction"
+      },
+      "ph_sensitivity_against_ph_effect":{
+        "acid_sensitive":"acidic",
+        "alkali_sensitive":"alkaline"
+      },
+      "checks":{
+        "emulsifier_review":"clarity_haze"
+      },
+      "default":"unwanted_reaction"
+    },
+    "carrier_ratio_shift_share":0.1,
+    "max_solutions_per_issue":6
   },
   "output_and_lab_verification_rules":{
     "run_pre_render_validation":true,
@@ -181,24 +218,52 @@ const TAG_LABELS={water:"ماء",ethylene_glycol_high_polar:"إيثيلين جل
    كل قيمة هنا وسم يضعه المستخدم على الخامة. التطبيق لا يستنتجها ولا يخترعها. */
 const POLARITY=["polar","semi_polar","non_polar_oily"];
 const POLARITY_LABELS={polar:"قطبي",semi_polar:"شبه قطبي",non_polar_oily:"غير قطبي / زيتي",unknown:"غير محدد"};
+/* الأسماء البديلة المقبولة عند القراءة فقط؛ التخزين دائمًا بالاسم المعتمد. */
+const POLARITY_ALIASES={non_polar:"non_polar_oily",non_polar_oil:"non_polar_oily",oily:"non_polar_oily",nonpolar:"non_polar_oily"};
 const PH_EFFECT=["acidic","neutral","alkaline","ph_sensitive"];
 const PH_EFFECT_LABELS={acidic:"حمضي",neutral:"متعادل",alkaline:"قلوي",ph_sensitive:"حساس للـ pH",unknown:"غير محدد"};
-const INGREDIENT_ROLES=["active","main_solvent","co_solvent","emulsifier_anionic","emulsifier_nonionic","dispersant","stabilizer_filler"];
-const ROLE_LABELS={active:"مادة فعالة",main_solvent:"مذيب رئيسي",co_solvent:"مذيب مساعد (co-solvent)",emulsifier_anionic:"مستحلب أنيوني",emulsifier_nonionic:"مستحلب غير أيوني",dispersant:"مشتت",stabilizer_filler:"مثبت / مكمل",unknown:"غير محدد"};
+/* الدور: مجموعة واحدة معتمدة. الأسماء القديمة تُقرأ كأسماء بديلة وتُطبَّع عند القراءة. */
+const INGREDIENT_ROLES=["active","primary_solvent","co_solvent","carrier","emulsifier_anionic","emulsifier_nonionic","dispersant","stabilizer","other"];
+const ROLE_ALIASES={main_solvent:"primary_solvent",main:"primary_solvent",primary_solvent:"primary_solvent",solvent:"primary_solvent",stabilizer_filler:"stabilizer",filler:"stabilizer",unknown:"other",none:"other",na:"other"};
+const ROLE_LABELS={active:"مادة فعالة",primary_solvent:"مذيب رئيسي",co_solvent:"مذيب مساعد (co-solvent)",carrier:"حامل",emulsifier_anionic:"مستحلب أنيوني",emulsifier_nonionic:"مستحلب غير أيوني",dispersant:"مشتت",stabilizer:"مثبت / مكمل",other:"أخرى / غير محددة"};
+/* حساسية الـ pH وصف مستقل عن تأثير الخامة نفسها على الـ pH (ph_effect). */
+const PH_SENSITIVITY=["acid_sensitive","alkali_sensitive","neutral_stable","unknown"];
+const PH_SENSITIVITY_LABELS={acid_sensitive:"حساسة للحمض",alkali_sensitive:"حساسة للقلوي",neutral_stable:"ثابتة حول التعادل",unknown:"غير محددة"};
+const PH_SENSITIVITY_ALIASES={alkaline_sensitive:"alkali_sensitive",base_sensitive:"alkali_sensitive",acid:"acid_sensitive",alkali:"alkali_sensitive",neutral:"neutral_stable",stable_neutral:"neutral_stable"};
+const RISK_FLAGS=["crystallization_risk","ion_precipitation_risk","haze_risk","reaction_risk"];
+const RISK_FLAG_LABELS={crystallization_risk:"خطورة تبلور",ion_precipitation_risk:"خطورة ترسيب أيوني",haze_risk:"خطورة عكارة",reaction_risk:"خطورة تفاعل"};
+const RISK_FLAG_ALIASES={crystallization:"crystallization_risk",crystalization_risk:"crystallization_risk",precipitation_risk:"ion_precipitation_risk",ion_precip:"ion_precipitation_risk",haze:"haze_risk",clarity_risk:"haze_risk",reaction:"reaction_risk",degradation_risk:"reaction_risk"};
+const ISSUE_TYPES=["unwanted_reaction","clarity_haze","precipitation"];
+const ISSUE_LABELS={unwanted_reaction:"تفاعل غير مرغوب / تحلل",clarity_haze:"الشفافية والعكارة",precipitation:"الترسيب والتبلور والترسيب الطيني"};
+const ISSUE_ICONS={unwanted_reaction:"alert",clarity_haze:"eye",precipitation:"beaker"};
 
-function normalizeEnumKey(v,list,fallback){
+function normalizeEnumKey(v,list,fallback,aliases){
   const k=String(v===undefined||v===null?"":v).toLowerCase().trim().replace(/[\s\-]+/g,"_");
-  return list.indexOf(k)>=0?k:fallback;
+  const mapped=(aliases&&Object.prototype.hasOwnProperty.call(aliases,k))?aliases[k]:k;
+  return list.indexOf(mapped)>=0?mapped:fallback;
 }
-const normalizePolarity=v=>normalizeEnumKey(v,POLARITY,"unknown");
+const normalizePolarity=v=>normalizeEnumKey(v,POLARITY,"unknown",POLARITY_ALIASES);
 const normalizePhEffect=v=>normalizeEnumKey(v,PH_EFFECT,"unknown");
-const normalizeRole=v=>normalizeEnumKey(v,INGREDIENT_ROLES,"unknown");
+const normalizePhSensitivity=v=>normalizeEnumKey(v,PH_SENSITIVITY,"unknown",PH_SENSITIVITY_ALIASES);
+const normalizeRole=v=>normalizeEnumKey(v,INGREDIENT_ROLES,"other",ROLE_ALIASES);
+const normalizeRiskFlags=v=>{
+  const arr=Array.isArray(v)?v:(typeof v==="string"?v.split(","):[]);
+  const out=[];
+  arr.forEach(x=>{
+    const k=normalizeEnumKey(x,RISK_FLAGS,null,RISK_FLAG_ALIASES);
+    if(k&&out.indexOf(k)<0) out.push(k);
+  });
+  return out;
+};
 function normalizeRefList(v){
   const arr=Array.isArray(v)?v:(typeof v==="string"?v.split(","):[]);
   return arr.map(x=>String(x===undefined||x===null?"":x).trim()).filter(Boolean);
 }
 const refKey=s=>String(s===undefined||s===null?"":s).toLowerCase().trim().replace(/[\s\-]+/g,"_");
 const normKeyList=v=>(Array.isArray(v)?v:[]).map(refKey).filter(Boolean);
+/* قيم الأدوار في الضبط تُطبَّع بنفس أسماء الأدوار المعتمدة، فتبقى قواعد قديمة
+   مكتوبة بـ main_solvent أو stabilizer_filler صالحة بعد التوحيد. */
+const normRoleList=v=>(Array.isArray(v)?v:[]).map(x=>normalizeRole(x)).filter(Boolean);
 
 function normalizeFormulationType(v){
   const k=String(v||"OTHER").toUpperCase().trim();
@@ -240,7 +305,9 @@ function normalizeIngredientRows(formulaArr,batchG){
       purity_assumed:!puritySet,
       polarity:normalizePolarity(item.polarity),
       ph_effect:normalizePhEffect(item.ph_effect!==undefined?item.ph_effect:item.phEffect),
+      ph_sensitivity:normalizePhSensitivity(item.ph_sensitivity!==undefined?item.ph_sensitivity:item.phSensitivity),
       role:normalizeRole(item.role),
+      risk_flags:normalizeRiskFlags(item.risk_flags!==undefined?item.risk_flags:item.riskFlags),
       incompatible_with:normalizeRefList(item.incompatible_with!==undefined?item.incompatible_with:item.incompatibleWith)
     };
   });
@@ -323,7 +390,9 @@ function prepIngredientRows(ingredients,batchGrams){
       tags,
       polarity:normalizePolarity(o.polarity),
       ph_effect:normalizePhEffect(o.ph_effect!==undefined?o.ph_effect:o.phEffect),
+      ph_sensitivity:normalizePhSensitivity(o.ph_sensitivity!==undefined?o.ph_sensitivity:o.phSensitivity),
       role:normalizeRole(o.role),
+      risk_flags:normalizeRiskFlags(o.risk_flags!==undefined?o.risk_flags:o.riskFlags),
       incompatible_with:normalizeRefList(o.incompatible_with!==undefined?o.incompatible_with:o.incompatibleWith)
     };
   });
@@ -336,6 +405,8 @@ function buildUnassessableNotes(rowsP,rules){
   const tagPairs=Array.isArray(i2i.tag_pair_rules)?i2i.tag_pair_rules:[];
   const rows=Array.isArray(rowsP)?rowsP:[];
   const notes=[];
+  if(!rows.some(r=>(r.risk_flags||[]).length)) notes.push("أعلام الخطر (risk_flags): لا سطر يحمل أي علم خطر، فلا مؤشر تفاعل أو عكارة أو تبلور من الوسوم.");
+  if(!rows.some(r=>r.ph_sensitivity&&r.ph_sensitivity!=="unknown")) notes.push("حساسية الـ pH (ph_sensitivity): لا سطر موسوم بها، فلم تُقارن الحساسية بتأثير pH الخامات الأخرى.");
   if(!tagPairs.length) notes.push("ترسيب أو تحلل الأيونات: لا وسوم أيونات أو شحنات في البيانات، وقائمة tag_pair_rules في الضبط فارغة، فلا يمكن تقييمها.");
   if(!rows.some(r=>r.ph_effect&&r.ph_effect!=="unknown")) notes.push("تأثير pH: لا سطر موسوم بحمضي أو قلوي أو حساس للـ pH، فلم يُقيَّم أي تعارض pH.");
   if(!rows.some(r=>r.polarity&&r.polarity!=="unknown")) notes.push("القطبية: لا سطر موسوم بالقطبية، فلم يُقيَّم تعارض قطبي/زيتي.");
@@ -499,7 +570,7 @@ function validateFormulation(batchWeightGrams, ingredients, formulationType, rul
     let assessed=false;
 
     if(po.enabled!==false){
-      const poRoles=normKeyList(po.applies_to_roles);
+      const poRoles=normRoleList(po.applies_to_roles);
       const solventRows=rowsP.filter(r=>poRoles.indexOf(r.role)>=0);
       const withPolarity=solventRows.filter(r=>r.polarity!=="unknown");
       if(!poRoles.length){
@@ -510,7 +581,7 @@ function validateFormulation(batchWeightGrams, ingredients, formulationType, rul
         pairNotes.push("أسطر المذيبات بلا وسم قطبية (polarity)، فلم يُقيَّم تعارض قطبي/زيتي.");
       }else{
         assessed=true;
-        const couplingRoles=normKeyList(po.coupling_roles);
+        const couplingRoles=normRoleList(po.coupling_roles);
         const couplingTags=normKeyList(po.coupling_tags);
         const isCoupler=r=>couplingRoles.indexOf(r.role)>=0||(r.tags||[]).some(t=>couplingTags.indexOf(refKey(t))>=0);
         const polarRows=withPolarity.filter(r=>r.polarity==="polar");
@@ -542,7 +613,7 @@ function validateFormulation(batchWeightGrams, ingredients, formulationType, rul
             if(o.i===r.i) return;
             const hitTag=(o.tags||[]).some(t=>refKey(t)===key);
             const hitName=refKey(o.name)===key;
-            const hitRole=o.role!=="unknown"&&refKey(o.role)===key;
+            const hitRole=o.role!=="other"&&refKey(o.role)===key;
             if(hitTag||hitName||hitRole){
               assessed=true;
               pushConflict("declared_incompatible",r,o,"declared_incompatibility","«"+r.name+"» يحمل «"+ref+"» في قائمة التعارض، وهي مطابقة لـ «"+o.name+"» في نفس التركيبة.");
@@ -630,7 +701,9 @@ function draftRowFrom(r){
     purity_assumed:o.purity_assumed===true,
     polarity:o.polarity||"unknown",
     ph_effect:o.ph_effect||"unknown",
-    role:o.role||"unknown",
+    ph_sensitivity:o.ph_sensitivity||"unknown",
+    role:o.role||"other",
+    risk_flags:Array.isArray(o.risk_flags)?o.risk_flags.slice():[],
     incompatible_with:Array.isArray(o.incompatible_with)?o.incompatible_with.slice():[]
   };
 }
@@ -662,7 +735,7 @@ function validateProposedFormula(draftRows,batchWeightGrams,formulationType,rule
 function buildAdditionSequence(rowsP,rules){
   const R=(rules&&typeof rules==="object")?rules:GUARDRAILS;
   const i2i=(R.ingredient_to_ingredient_rules&&typeof R.ingredient_to_ingredient_rules==="object")?R.ingredient_to_ingredient_rules:{};
-  const order=["main_solvent","co_solvent","active","emulsifier_anionic","emulsifier_nonionic","dispersant","stabilizer_filler"];
+  const order=["primary_solvent","co_solvent","carrier","active","emulsifier_anionic","emulsifier_nonionic","dispersant","stabilizer"];
   const rows=Array.isArray(rowsP)?rowsP:[];
   const steps=order
     .map(role=>({role,label:ROLE_LABELS[role]||role,items:rows.filter(r=>r.role===role).map(r=>r.name)}))
@@ -671,9 +744,26 @@ function buildAdditionSequence(rowsP,rules){
   return {
     enabled:i2i.suggest_addition_sequence!==false,
     steps,
-    unresolved:rows.filter(r=>r.role==="unknown").map(r=>r.name),
-    note:"الترتيب مبني على الأدوار التي وسمتها أنت فقط (مذيب رئيسي ← مذيب مساعد ← مادة فعالة ← مستحلب ← مشتت ← مثبت/مكمل). أي سطر بلا دور يظهر في «غير محسوم»، والترتيب النهائي ودرجات الحرارة يُثبتان باختبار معملي."
+    unresolved:rows.filter(r=>r.role==="other").map(r=>r.name),
+    note:"الترتيب مبني على الأدوار التي وسمتها أنت فقط (مذيب رئيسي ← مذيب مساعد ← حامل ← مادة فعالة ← مستحلب ← مشتت ← مثبت/مكمل). أي سطر بدور «أخرى / غير محددة» يظهر في «غير محسوم»، والترتيب النهائي ودرجات الحرارة يُثبتان باختبار معملي."
   };
+}
+
+/* تصنيف أي مشكلة إلى أحد الأنواع الثلاثة حسب خريطة الضبط (diagnosis_rules.issue_map)،
+   لا حسب حكم كيميائي داخل الكود. */
+function issueTypeFor(rules,key){
+  const R=(rules&&typeof rules==="object")?rules:GUARDRAILS;
+  const dr=(R.diagnosis_rules&&typeof R.diagnosis_rules==="object")?R.diagnosis_rules:{};
+  const map=(dr.issue_map&&typeof dr.issue_map==="object")?dr.issue_map:{};
+  const byConflicts=(map.conflicts&&typeof map.conflicts==="object")?map.conflicts:{};
+  const byChecks=(map.checks&&typeof map.checks==="object")?map.checks:{};
+  const fallback=String(map.default||"unwanted_reaction");
+  let t=null;
+  if(byConflicts[key]) t=byConflicts[key];
+  else if(byChecks[key]) t=byChecks[key];
+  else if(String(key).indexOf("tag_pair_")===0&&byConflicts.tag_pair_rules) t=byConflicts.tag_pair_rules;
+  if(!t) t=fallback;
+  return ISSUE_TYPES.indexOf(t)>=0?t:fallback;
 }
 
 function buildSuggestionEngine(batchWeightGrams,ingredients,formulationType,rules,guard){
@@ -826,6 +916,8 @@ function buildSuggestionEngine(batchWeightGrams,ingredients,formulationType,rule
     }
   }
 
+  items.forEach(it=>{ if(!it.issue_type) it.issue_type=issueTypeFor(R,String(it.conflictId||"")); });
+
   return {
     version:G.version,
     formulationType:formulationType,
@@ -833,6 +925,153 @@ function buildSuggestionEngine(batchWeightGrams,ingredients,formulationType,rule
     sequence:buildAdditionSequence(rowsP,R),
     conflicts,
     unassessable:Array.isArray(G.unassessable)?G.unassessable:buildUnassessableNotes(rowsP,R)
+  };
+}
+
+/* ===== محرك التشخيص والحلول =====
+   diagnoseAndSuggestFixes(formula, rules [, guard])
+   - يقبل كائن التركيبة الكامل (formula / size / formulation_type) أو مصفوفة أسطر.
+   - يعمل بعد validateFormulation ويبني فوق محرك الحلول الموجود، فلا محركان متوازيان.
+   - التشخيص من الوسوم فقط: risk_flags و ph_sensitivity و ph_effect و polarity و role
+     و incompatible_with، وخريطة الأنواع في الضبط (diagnosis_rules.issue_map).
+   - أي تعديل مقترح على وزن أو نسبة يمر على normalizeFormulaData ثم validateFormulation.
+   - لا يطبّق شيئاً على تركيبة المستخدم: كل حل مقترح يعود إليه ليقرّره. */
+const DIAGNOSIS_CANNOT_ASSESS={
+  unwanted_reaction:"شدة التفاعل ومعدل التحلل: لا تراكيز ولا درجات حرارة ولا قيم pH مقاسة في بيانات الخامات، فالحكم عليها يحتاج إدخالها أو اختباراً معملياً.",
+  clarity_haze:"درجة العكارة وقيم HLB ومعامل الانكسار: غير موجودة في بيانات الخامات، فتُقاس معملياً ولا تُخمَّن.",
+  precipitation:"نوع الأيون وتركيزه وحد الذوبانية: غير موجودة في البيانات، فالحكم على الترسيب يحتاجها أو يحتاج اختباراً معملياً."
+};
+
+function diagnoseAndSuggestFixes(formula, rules, guardArg){
+  const R=(rules&&typeof rules==="object")?rules:GUARDRAILS;
+  const src=Array.isArray(formula)?{formula:formula}:((formula&&typeof formula==="object")?formula:{});
+  const rows=Array.isArray(src.formula)?src.formula:[];
+  const sizeNum=Number(src.size);
+  const batchGrams=(Number.isFinite(sizeNum)&&sizeNum>0)?sizeNum*1000:(Number(src.batchWeightGrams)>0?Number(src.batchWeightGrams):null);
+  const ftype=normalizeFormulationType(src.formulation_type!==undefined?src.formulation_type:src.formulationType);
+  const guard=guardArg||validateFormulation(batchGrams,rows,ftype,R);
+  const engine=buildSuggestionEngine(batchGrams,rows,ftype,R,guard);
+  const dr=(R.diagnosis_rules&&typeof R.diagnosis_rules==="object")?R.diagnosis_rules:{};
+  const map=(dr.issue_map&&typeof dr.issue_map==="object")?dr.issue_map:{};
+  const shiftShare=Number.isFinite(Number(dr.carrier_ratio_shift_share))?Number(dr.carrier_ratio_shift_share):0.1;
+  const maxSol=Number.isFinite(Number(dr.max_solutions_per_issue))?Number(dr.max_solutions_per_issue):6;
+  const rowsP=prepIngredientRows(rows,batchGrams);
+  const groups={};
+  ISSUE_TYPES.forEach(t=>{groups[t]={issue_type:t,title:ISSUE_LABELS[t],icon:ISSUE_ICONS[t],causes:[],triggers:[],rows:[]};});
+  const addCause=(t,cause,trigger,rowNames)=>{
+    if(ISSUE_TYPES.indexOf(t)<0||!cause) return;
+    const g=groups[t];
+    if(g.causes.indexOf(cause)>=0) return;
+    g.causes.push(cause);
+    g.triggers.push(trigger||null);
+    (rowNames||[]).forEach(n=>{ if(n&&g.rows.indexOf(n)<0) g.rows.push(n); });
+  };
+
+  if(dr.enabled!==false){
+    const flagMap=(map.risk_flags&&typeof map.risk_flags==="object")?map.risk_flags:{};
+    rowsP.forEach(r=>{
+      (r.risk_flags||[]).forEach(flag=>{
+        const t=flagMap[flag];
+        if(ISSUE_TYPES.indexOf(t)<0) return;
+        addCause(t,"«"+r.name+"» تحمل علم «"+(RISK_FLAG_LABELS[flag]||flag)+"»، وهو مؤشر "+(ISSUE_LABELS[t]||t)+" كما وسمتها أنت.",{kind:"risk_flag",flag:flag,row:r.name},[r.name]);
+      });
+    });
+
+    (guard.conflicts||[]).forEach(c=>{
+      addCause(issueTypeFor(R,c.id),"تعارض «"+c.a+"» × «"+c.b+"»: "+c.reason,{kind:"conflict",id:c.id,rows:[c.a,c.b]},[c.a,c.b]);
+    });
+
+    const sensMap=(map.ph_sensitivity_against_ph_effect&&typeof map.ph_sensitivity_against_ph_effect==="object")?map.ph_sensitivity_against_ph_effect:{};
+    const sensType=issueTypeFor(R,"ph_sensitivity_against_ph_effect");
+    rowsP.forEach(s=>{
+      const wanted=sensMap[s.ph_sensitivity];
+      if(!wanted) return;
+      rowsP.forEach(o=>{
+        if(o.i===s.i||o.ph_effect!==wanted) return;
+        addCause(sensType,"«"+s.name+"» موسومة «"+(PH_SENSITIVITY_LABELS[s.ph_sensitivity]||s.ph_sensitivity)+"» و«"+o.name+"» موسومة «"+(PH_EFFECT_LABELS[o.ph_effect]||o.ph_effect)+"» في نفس الدفعة.",{kind:"ph_sensitivity",rows:[s.name,o.name]},[s.name,o.name]);
+      });
+    });
+
+    const checkMap=(map.checks&&typeof map.checks==="object")?map.checks:{};
+    (guard.checks||[]).forEach(ch=>{
+      const t=checkMap[ch.id];
+      if(ISSUE_TYPES.indexOf(t)<0) return;
+      if(ch.status==="skipped"||ch.status==="pass") return;
+      addCause(t,ch.detail,{kind:"check",id:ch.id},[]);
+    });
+  }
+
+  const issues=ISSUE_TYPES.filter(t=>groups[t].causes.length).map(t=>{
+    const g=groups[t];
+    const solutions=[];
+    const addSol=(kind,text,draft)=>{
+      if(!text||solutions.length>=maxSol) return;
+      if(solutions.some(x=>x.text===text)) return;
+      solutions.push({kind:kind,text:text,draft:draft||null});
+    };
+
+    engine.items.filter(it=>it.issue_type===t).forEach(it=>{
+      it.steps.forEach((st,si)=>addSol(st.kind,st.text,(si===0&&it.draft)?it.draft:null));
+    });
+
+    const primary=rowsP.filter(r=>r.role==="primary_solvent");
+    const carrier=rowsP.filter(r=>r.role==="carrier");
+    if(primary.length&&carrier.length&&(t==="clarity_haze"||t==="precipitation")){
+      const p=primary[0], c=carrier[0];
+      const shift=Math.round(p.pct*shiftShare*100)/100;
+      if(shift>0){
+        const draft=rowsP.map(draftRowFrom);
+        draft[p.i]=Object.assign({},draft[p.i],{pct:Math.round((p.pct-shift)*100)/100});
+        draft[c.i]=Object.assign({},draft[c.i],{pct:Math.round((c.pct+shift)*100)/100});
+        const check=validateProposedFormula(draft,batchGrams,ftype,R);
+        addSol("rebalance","راجع نسبة المذيب الرئيسي («"+p.name+"») مقابل الحامل («"+c.name+"»): المقترح ينقل "+fmtNum(shift,2)+"% من المذيب إلى الحامل، ويُعاد فحصه بالكامل قبل أي اعتماد.",{rows:draft,validation:check,slotPct:shift});
+      }
+    }
+
+    const emulRows=rowsP.filter(r=>String(r.role).indexOf("emulsifier")===0||r.role==="dispersant");
+    if(emulRows.length){
+      addSol("review_emulsifier","راجع نظام المستحلب/المشتت الموجود («"+emulRows.map(r=>r.name).join("، ")+"»): النوع والنسب كما وسمتها أنت، والقرار الكيميائي لك.");
+    }else if(t==="clarity_haze"){
+      addSol("review_emulsifier","لا خامة موسومة كمستحلب أو مشتت في هذه التركيبة. لو كان النظام مستحلباً، وسم المستحلب بدوره ثم أعد الفحص.");
+    }
+
+    addSol("split_or_reorder","افصل الخامات المتعارضة على مرحلتين، ورتّب الإضافة حسب الأدوار أدناه، وقِس pH بعد كل إضافة.");
+    addSol("cannot_assess",DIAGNOSIS_CANNOT_ASSESS[t]||"بيانات ناقصة للحكم، فلا يُخمَّن.");
+
+    const involved=g.rows;
+    const order=engine.sequence.steps
+      .map(st=>({order:st.order,role:st.role,label:st.label,items:st.items.filter(n=>involved.length===0||involved.indexOf(n)>=0)}))
+      .filter(st=>st.items.length);
+
+    return {
+      issue_type:t,
+      title:g.title,
+      icon:g.icon,
+      cause:g.causes.join(" | "),
+      causes:g.causes.slice(),
+      triggers:g.triggers.slice(),
+      rows:g.rows.slice(),
+      solutions:solutions,
+      addition_order:order,
+      addition_note:engine.sequence.note
+    };
+  });
+
+  const extraNotes=[];
+  if(dr.enabled===false) extraNotes.push("محرك التشخيص معطّل في الضبط (diagnosis_rules.enabled = false).");
+  if(!rowsP.length) extraNotes.push("لا أسطر في التركيبة، فلا تشخيص.");
+
+  return {
+    version:String(R.formulation_guardrails_version||""),
+    formulationType:ftype,
+    batchWeightGrams:batchGrams,
+    guard:guard,
+    engine:engine,
+    issues:issues,
+    clean:issues.length===0,
+    sequence:engine.sequence,
+    unassessable:(Array.isArray(engine.unassessable)?engine.unassessable:[]).concat(extraNotes),
+    disclaimer:LAB_TRIAL_DISCLAIMER
   };
 }
 
@@ -1003,7 +1242,9 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
   const dVal=Number(density)>0?Number(density):1;
   const ftype=res.formulation_type||"OTHER";
   const guard=validateFormulation(batchVal*1000,res.formula,ftype,GUARDRAILS);
-  const suggestions=buildSuggestionEngine(batchVal*1000,res.formula,ftype,GUARDRAILS,guard);
+  const diagnosis=diagnoseAndSuggestFixes({formula:res.formula,size:batchVal,formulation_type:ftype},GUARDRAILS,guard);
+  const diagTypes=diagnosis.issues.map(i=>i.issue_type);
+  const extraItems=diagnosis.engine.items.filter(it=>diagTypes.indexOf(it.issue_type)<0);
   const patchRow=(idx,patch)=>onPatch&&onPatch({formula:res.formula.map((r,j)=>j===idx?{...r,...patch}:r)});
 
   const baseGrams=pct=>{
@@ -1106,7 +1347,7 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
                     {INGREDIENT_TAGS.map(t=>{const on=(r.tags||[]).indexOf(t)>=0;return <button key={t} type="button" onClick={()=>patchRow(i,{tags:on?(r.tags||[]).filter(x=>x!==t):(r.tags||[]).concat([t])})} className={"btn2 text-[11px] py-1 px-2 "+(on?"chip-on":"")} aria-pressed={on}>{TAG_LABELS[t]||t}</button>;})}
                   </div>
                 </div>
-                <p className="text-[11px] text-[#8aa0a6]">القطبية: {(POLARITY_LABELS[r.polarity]||"غير محدد")} · pH: {(PH_EFFECT_LABELS[r.ph_effect]||"غير محدد")} · الدور: {(ROLE_LABELS[r.role]||"غير محدد")}{r.incompatible_with&&r.incompatible_with.length?(" · يتعارض مع: "+r.incompatible_with.join("، ")):""}</p>
+                <p className="text-[11px] text-[#8aa0a6]">القطبية: {(POLARITY_LABELS[r.polarity]||"غير محدد")} · تأثير pH: {(PH_EFFECT_LABELS[r.ph_effect]||"غير محدد")} · حساسية pH: {(PH_SENSITIVITY_LABELS[r.ph_sensitivity]||"غير محددة")} · الدور: {(ROLE_LABELS[r.role]||"غير محددة")}{r.incompatible_with&&r.incompatible_with.length?(" · يتعارض مع: "+r.incompatible_with.join("، ")):""}{r.risk_flags&&r.risk_flags.length?(" · أعلام: "+r.risk_flags.map(f=>RISK_FLAG_LABELS[f]||f).join("، ")):""}</p>
                 <div>
                   <p className="text-xs text-[#8aa0a6] mb-1">القطبية</p>
                   <div className="flex flex-wrap gap-1.5">
@@ -1120,9 +1361,21 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
                   </div>
                 </div>
                 <div>
+                  <p className="text-xs text-[#8aa0a6] mb-1">حساسية الخامة للـ pH (وصف الخامة، مستقل عن تأثيرها على الـ pH)</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PH_SENSITIVITY.map(p=><button key={p} type="button" onClick={()=>patchRow(i,{ph_sensitivity:(r.ph_sensitivity===p?"unknown":p)})} className={"btn2 text-[11px] py-1 px-2 "+(r.ph_sensitivity===p?"chip-on":"")} aria-pressed={r.ph_sensitivity===p}>{PH_SENSITIVITY_LABELS[p]}</button>)}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-xs text-[#8aa0a6] mb-1">أعلام الخطر (تُستخدم في محرك التشخيص)</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {RISK_FLAGS.map(f=>{const on=(r.risk_flags||[]).indexOf(f)>=0;return <button key={f} type="button" onClick={()=>patchRow(i,{risk_flags:on?(r.risk_flags||[]).filter(x=>x!==f):(r.risk_flags||[]).concat([f])})} className={"btn2 text-[11px] py-1 px-2 "+(on?"chip-on":"")} aria-pressed={on}>{RISK_FLAG_LABELS[f]||f}</button>;})}
+                  </div>
+                </div>
+                <div>
                   <p className="text-xs text-[#8aa0a6] mb-1">الدور في التركيبة</p>
                   <div className="flex flex-wrap gap-1.5">
-                    {INGREDIENT_ROLES.map(p=><button key={p} type="button" onClick={()=>patchRow(i,{role:(r.role===p?"unknown":p)})} className={"btn2 text-[11px] py-1 px-2 "+(r.role===p?"chip-on":"")} aria-pressed={r.role===p}>{ROLE_LABELS[p]}</button>)}
+                    {INGREDIENT_ROLES.map(p=><button key={p} type="button" onClick={()=>patchRow(i,{role:(r.role===p?"other":p)})} className={"btn2 text-[11px] py-1 px-2 "+(r.role===p?"chip-on":"")} aria-pressed={r.role===p}>{ROLE_LABELS[p]}</button>)}
                   </div>
                 </div>
                 <label className="text-xs text-[#8aa0a6] block">يتعارض مع (وسوم أو أسماء خامات، مفصولة بفاصلة)
@@ -1138,10 +1391,29 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
       <p className="text-sm mt-3 flex items-center gap-2" style={{color:ok?"#6fd3a8":"#e5604f"}}><Icon name={ok?"check":"alert"} size={16}/>المجموع: {total.toFixed(2)}% {ok?"مطابق":"يجب أن يكون 100%"}</p>
       <p className="text-xs text-[#8aa0a6] mt-1">الحساب الوزني الأساسي بالجرام (% × الوزن الكلي ÷ 100). الملليلتر لكل خامة = جراماتها ÷ كثافتها هي، ولا يُقسم إجمالي الدفعة على كثافة واحدة. الخامة بلا كثافة تظهر «—» بدل رقم مخترع.</p>
     </Card>
-    <Card title="محرك الحلول المقترحة (لا يُطبَّق تلقائياً)" icon="sparkles">
-      {suggestions.items.length===0
-        ?<p className="text-sm text-[#8aa0a6]">لا تعارض ولا عقبة تحتاج حلاً بالبيانات الحالية. المحرك لا يقترح شيئاً بلا دليل من وسومك.</p>
-        :<div className="space-y-2">{suggestions.items.map(it=><div key={it.id} className="panel p-2.5" style={{borderRight:"3px solid "+((it.draft&&it.draft.totalsOk===false)?"#e5604f":"#e9b949")}}>
+    <Card title="محرك التشخيص والحلول (لا يُطبَّق تلقائياً)" icon="sparkles">
+      <p className="text-xs text-[#8aa0a6] mb-2">التشخيص من وسومك أنت فقط: أعلام الخطر، حساسية الـ pH مقابل تأثير pH الخامات الأخرى، القطبية، الدور، وقائمة التعارض. لا استنتاج كيميائي من عند التطبيق.</p>
+      {diagnosis.issues.length===0
+        ?<p className="text-sm" style={{color:"#6fd3a8"}}>لا مشكلة مشخّصة بالبيانات الحالية: لا علم خطر ولا تعارض بين الوسوم في هذه التركيبة.</p>
+        :<div className="space-y-3">{diagnosis.issues.map(iss=><div key={iss.issue_type} className="panel p-2.5" style={{borderRight:"3px solid #e9b949"}}>
+          <p className="font-bold text-sm text-[#e9b949] flex items-center gap-2"><Icon name={iss.icon} size={16}/>{iss.title}</p>
+          <div className="mt-1 space-y-1">{iss.causes.map((c,ci)=><p key={ci} className="text-xs text-[#8aa0a6] leading-relaxed">السبب: {c}</p>)}</div>
+          <ol className="list-decimal pr-5 text-xs space-y-1.5 mt-2">{iss.solutions.map((s,si)=><li key={si} style={{color:s.kind==="cannot_assess"?"#8aa0a6":"#dfe7e3"}}>
+            {s.text}
+            {s.draft&&<span className="block mt-1 text-[11px]" style={{color:(s.draft.validation&&s.draft.validation.ok)?"#6fd3a8":"#e5604f"}}>{s.draft.validation&&s.draft.validation.ok?("المقترح يمر على بوابة التحقق كاملاً (مجموع "+fmtNum(s.draft.validation.totalPct,2)+"%)"):("المقترح لا يمر على بوابة التحقق (مجموع "+fmtNum(s.draft.validation?s.draft.validation.totalPct:0,2)+"%) — لا يُعتمد")}</span>}
+            {s.draft&&s.draft.validation&&!s.draft.validation.ok&&<ul className="list-disc pr-5 mt-1 text-[11px]" style={{color:"#e5604f"}}>{s.draft.validation.errors.map((e,ei)=><li key={ei}>{e}</li>)}</ul>}
+            {s.draft&&s.draft.validation&&s.draft.validation.ok&&<div className="overflow-x-auto mt-1"><table className="tbl"><thead><tr><th>سطر المقترح</th><th>%</th><th>جم</th><th>مل</th></tr></thead><tbody>
+              {s.draft.validation.formula.map((r,ri)=><tr key={ri}><td>{r.name}</td><td>{fmtNum(r.pct,2)}%</td><td>{(r.grams===null||r.grams===undefined)?"—":fmtNum(r.grams,1)}</td><td>{(r.volume_ml===null||r.volume_ml===undefined)?"—":fmtNum(r.volume_ml,1)}</td></tr>)}
+            </tbody></table></div>}
+          </li>)}</ol>
+          {iss.addition_order.length>0&&<div className="mt-2">
+            <p className="text-[11px] text-[#8aa0a6]">ترتيب إضافة الأسطر المعنية بهذه المشكلة:</p>
+            <ol className="list-decimal pr-5 text-[11px] space-y-0.5">{iss.addition_order.map(st=><li key={st.order}><b>{st.label}:</b> {st.items.join("، ")}</li>)}</ol>
+          </div>}
+        </div>)}</div>}
+      {extraItems.length>0&&<div className="mt-3">
+        <p className="text-xs font-bold mb-1" style={{color:"#e9b949"}}>عقبات حسابية وبيانات (خارج الأنواع الثلاثة)</p>
+        <div className="space-y-2">{extraItems.map(it=><div key={it.id} className="panel p-2.5" style={{borderRight:"3px solid "+((it.draft&&it.draft.totalsOk===false)?"#e5604f":"#e9b949")}}>
           <p className="font-bold text-sm text-[#e9b949]">{it.title}</p>
           <p className="text-xs text-[#8aa0a6] mt-1 leading-relaxed">السبب: {it.reason}</p>
           <ol className="list-decimal pr-5 text-xs space-y-1 mt-2">{it.steps.map((s,si)=><li key={si} style={{color:s.kind==="cannot_assess"?"#8aa0a6":"#dfe7e3"}}>{s.text}</li>)}</ol>
@@ -1153,18 +1425,20 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
               {it.draft.validation.formula.map((r,ri)=><tr key={ri}><td>{r.name}</td><td>{fmtNum(r.pct,2)}%</td><td>{(r.grams===null||r.grams===undefined)?"—":fmtNum(r.grams,1)}</td><td>{(r.volume_ml===null||r.volume_ml===undefined)?"—":fmtNum(r.volume_ml,1)}</td></tr>)}
             </tbody></table></div>
           </div>}
-        </div>)}</div>}
-      {suggestions.sequence.steps.length>0&&<div className="mt-3">
+        </div>)}</div>
+      </div>}
+      {diagnosis.sequence.steps.length>0&&<div className="mt-3">
         <p className="text-xs text-[#8aa0a6] mb-1">ترتيب الإضافة المقترح (من الأدوار التي وسمتها):</p>
-        <ol className="list-decimal pr-5 text-xs space-y-0.5">{suggestions.sequence.steps.map(s=><li key={s.order}><b>{s.label}:</b> {s.items.join("، ")}</li>)}</ol>
-        <p className="text-[11px] text-[#8aa0a6] mt-1">{suggestions.sequence.note}</p>
+        <ol className="list-decimal pr-5 text-xs space-y-0.5">{diagnosis.sequence.steps.map(s=><li key={s.order}><b>{s.label}:</b> {s.items.join("، ")}</li>)}</ol>
+        <p className="text-[11px] text-[#8aa0a6] mt-1">{diagnosis.sequence.note}</p>
       </div>}
-      {suggestions.sequence.unresolved.length>0&&<p className="text-xs mt-1" style={{color:"#e9b949"}}>بلا دور محدد (لم يُرتَّب): {suggestions.sequence.unresolved.join("، ")}</p>}
-      {suggestions.unassessable.length>0&&<div className="mt-3">
-        <p className="text-xs text-[#8aa0a6] mb-1">ما لا يمكن تقييمه بالبيانات الموجودة:</p>
-        <ul className="list-disc pr-5 text-xs text-[#8aa0a6] space-y-0.5">{suggestions.unassessable.map((u,ui)=><li key={ui}>{u}</li>)}</ul>
+      {diagnosis.sequence.unresolved.length>0&&<p className="text-xs mt-1" style={{color:"#e9b949"}}>بلا دور محدد (لم يُرتَّب): {diagnosis.sequence.unresolved.join("، ")}</p>}
+      {diagnosis.unassessable.length>0&&<div className="mt-3">
+        <p className="text-xs text-[#8aa0a6] mb-1">ما لا يمكن تشخيصه بالبيانات الموجودة:</p>
+        <ul className="list-disc pr-5 text-xs text-[#8aa0a6] space-y-0.5">{diagnosis.unassessable.map((u,ui)=><li key={ui}>{u}</li>)}</ul>
       </div>}
-      <p className="text-xs text-[#8aa0a6] mt-2">المحرك لا يعدّل تركيبتك ولا يخترع خامات أو قيماً: كل مقترح يمر على normalizeFormulaData ثم validateFormulation ويُعرض لك لتنفّذه بنفسك.</p>
+      <p className="text-xs text-[#8aa0a6] mt-2">{diagnosis.disclaimer}</p>
+      <p className="text-xs text-[#8aa0a6] mt-1">المحرك لا يعدّل تركيبتك ولا يخترع خامات أو قيماً: كل مقترح يمر على normalizeFormulaData ثم validateFormulation ويُعرض لك لتنفّذه بنفسك.</p>
     </Card>
     <Card title="بروتوكول الخلط" icon="beaker">
       <ol className="list-decimal pr-5 text-sm space-y-2">
