@@ -341,21 +341,69 @@ function normalizeTags(v){
   return arr.map(t=>String(t||"").toLowerCase().trim().replace(/[\s\-]+/g,"_")).filter(Boolean);
 }
 
+/* قراءة رقم من رد قد يأتي نصاً: أرقام عربية/فارسية، فاصلة عشرية، علامة % أو وحدة.
+   القيمة غير المقروءة تبقى NaN ولا تُستبدل برقم مخترع. */
+function toNum(v){
+  if(typeof v==="number") return Number.isFinite(v)?v:NaN;
+  let t=String(v===undefined||v===null?"":v).trim();
+  if(!t) return NaN;
+  t=t.replace(/[\u0660-\u0669]/g,d=>String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+     .replace(/[\u06F0-\u06F9]/g,d=>String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+     .replace(/\u066B/g,".").replace(/\u066C/g,"")
+     .replace(/[٪%]/g,"").replace(/[^\d.,\-+]/g,"");
+  if(!t) return NaN;
+  if(t.indexOf(".")<0&&(t.match(/,/g)||[]).length===1&&/\d,\d{1,2}$/.test(t)) t=t.replace(",",".");
+  else t=t.replace(/,/g,"");
+  const n=Number(t);
+  return Number.isFinite(n)?n:NaN;
+}
+
+/* قائمة قد تصل مصفوفة أو نصاً أو كائناً مرقّماً بالمفاتيح. */
+function coerceArray(v){
+  if(Array.isArray(v)) return v;
+  if(typeof v==="string"){
+    const t=v.trim();
+    if(!t) return [];
+    if(t.charAt(0)==="["){
+      try{ const p=JSON.parse(t); if(Array.isArray(p)) return p; }catch(e){}
+    }
+    return t.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  }
+  if(v&&typeof v==="object"){
+    const out=[];
+    Object.keys(v).forEach(k=>{ const it=v[k]; if(it&&typeof it==="object") out.push(it); });
+    return out;
+  }
+  return [];
+}
+
+/* سطر خامة قد يصل نصاً مثل «ماء 60%» أو «ماء: 60». */
+function coerceRow(r){
+  if(typeof r==="string"){
+    const t=String(r).trim();
+    if(!t) return {};
+    const m=t.match(/^(.*?)[\s:|=،\-]+(\d+(?:[.,]\d+)?)\s*%?$/);
+    if(m&&m[1].trim()) return {name:m[1].trim(),pct:m[2]};
+    return {name:t};
+  }
+  return (r&&typeof r==="object")?r:{};
+}
+
 function normalizeIngredientRows(formulaArr,batchG){
-  const rows=Array.isArray(formulaArr)?formulaArr:[];
+  const rows=coerceArray(formulaArr);
   return rows.map((r,idx)=>{
-    const item=(r&&typeof r==="object")?r:{};
-    const pctNum=Number(item.pct);
-    const priceNum=Number(item.price);
+    const item=coerceRow(r);
+    const pctNum=toNum(item.pct);
+    const priceNum=toNum(item.price);
     const name=String(item.name||("خامة "+(idx+1))).trim()||("خامة "+(idx+1));
     const dSrc=(item.density_g_per_ml!==undefined)?item.density_g_per_ml:item.density;
-    const dRaw=Number(dSrc);
+    const dRaw=toNum(dSrc);
     const density=(Number.isFinite(dRaw)&&dRaw>0)?dRaw:null;
-    const gRaw=Number(item.grams);
+    const gRaw=toNum(item.grams);
     const grams=(Number.isFinite(gRaw)&&gRaw>=0)?gRaw:(batchG?(pctNum/100)*batchG:null);
     const volume=(grams!==null&&density!==null)?(grams/density):null;
     const pSrc=(item.purity_assumed===true)?undefined:((item.purity_percent!==undefined)?item.purity_percent:item.purity);
-    const pNum=Number(pSrc);
+    const pNum=toNum(pSrc);
     const puritySet=(pSrc!==undefined&&pSrc!==null&&pSrc!==""&&Number.isFinite(pNum));
     return {
       name,
@@ -380,16 +428,20 @@ function normalizeIngredientRows(formulaArr,batchG){
 }
 
 function normalizeFormulaData(rawObj,batchWeightGrams){
-  const src=(rawObj&&typeof rawObj==="object")?rawObj:{};
+  let src=(rawObj&&typeof rawObj==="object")?rawObj:{};
+  /* بعض الردود تلفّ التركيبة داخل data أو result: تُفكّ طبقة واحدة فقط عند غياب formula. */
+  if(src.formula===undefined&&src.data&&typeof src.data==="object"&&src.data.formula!==undefined) src=src.data;
+  else if(src.formula===undefined&&src.result&&typeof src.result==="object"&&src.result.formula!==undefined) src=src.result;
   const title=String(src.title||"تركيبة كيميائية").trim()||"تركيبة كيميائية";
-  const bNum=Number(batchWeightGrams);
+  const bNum=toNum(batchWeightGrams);
   const batchG=(Number.isFinite(bNum)&&bNum>0)?bNum:null;
-  const formulaArr=Array.isArray(src.formula)?src.formula:[];
+  const formulaArr=(src.formula!==undefined)?src.formula:(src.ingredients!==undefined?src.ingredients:[]);
   const formula=normalizeIngredientRows(formulaArr,batchG);
   const formulation_type=normalizeFormulationType(src.formulation_type!==undefined?src.formulation_type:src.formulationType);
   const totalPct=formula.reduce((a,r)=>a+Number(r.pct||0),0);
-  const auditArr=Array.isArray(src.audit)?src.audit:[];
+  const auditArr=coerceArray(src.audit);
   const audit=auditArr.map(a=>{
+    if(typeof a==="string") return {level:"warn",text:a.trim()};
     const obj=(a&&typeof a==="object")?a:{};
     const lv=["ok","warn","danger"].includes(obj.level)?obj.level:"warn";
     return {level:lv,text:String(obj.text||"").trim()};
@@ -401,8 +453,9 @@ function normalizeFormulaData(rawObj,batchWeightGrams){
     audit.unshift({level:"danger",text:`مجموع نسب التركيبة يساوي ${totalPct.toFixed(2)}% وليس 100%؛ راجع النسب وأعد المعايرة قبل التحضير.`});
   }
 
-  const sopArr=Array.isArray(src.sop)?src.sop:[];
+  const sopArr=coerceArray(src.sop);
   const sop=sopArr.map((s,i)=>{
+    if(typeof s==="string") return {step:s.trim()||("خطوة "+(i+1)),temp:"—",speed:"—",wait:"—"};
     const obj=(s&&typeof s==="object")?s:{};
     return {
       step:String(obj.step||("خطوة "+(i+1))).trim()||("خطوة "+(i+1)),
@@ -412,7 +465,9 @@ function normalizeFormulaData(rawObj,batchWeightGrams){
     };
   });
 
+  const qcWasText=(typeof src.qc==="string"&&src.qc.trim()!=="");
   const qcRaw=(src.qc&&typeof src.qc==="object")?src.qc:{};
+  if(qcWasText) audit.push({level:"warn",text:"بيانات الجودة وصلت كنص غير منظّم: «"+String(src.qc).trim().slice(0,120)+"». راجع الـ pH والكثافة يدوياً، فالتطبيق لا يستخرج رقماً من نص حر."});
   const qc={
     ph:String(qcRaw.ph||"غير محدد").trim()||"غير محدد",
     density:String(qcRaw.density||"≈ 1.00 g/mL").trim()||"≈ 1.00 g/mL",
@@ -1475,11 +1530,12 @@ function cleanGeneratedAudit(audit){
   });
 }
 
-function Result({res,onCopy,onSave,onPrint,demo,onPatch,onApply,appMaterials}){
+function Result({res,onCopy,onSave,onPrint,demo,onPatch,onApply,appMaterials,onDensityChange}){
   const [unitMode,setUnitMode]=useState("batch");
   const [density,setDensity]=useState(()=>parseDensity(res?.qc?.density));
   const [openRow,setOpenRow]=useState(-1);
   useEffect(()=>{setDensity(parseDensity(res?.qc?.density));},[res]);
+  useEffect(()=>{ if(onDensityChange) onDensityChange(Number(density)>0?Number(density):1); },[density]);
 
   const total=res.formula.reduce((a,r)=>a+Number(r.pct||0),0);
   const ok=Math.abs(total-100)<0.01;
@@ -1554,7 +1610,7 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch,onApply,appMaterials}){
       <div className="flex items-center gap-2 mb-3 noprint">
         <label className="text-xs text-[#8aa0a6] whitespace-nowrap">الكثافة (كجم/لتر):</label>
         <input type="number" min="0.4" max="2.5" step="0.01" className="inp py-1.5 text-sm max-w-[120px]" value={density} onChange={e=>setDensity(parseFloat(e.target.value)||1)} aria-label="الكثافة بالكيلوجرام لكل لتر"/>
-        <span className="text-xs text-[#8aa0a6]">تقدير عام لوضع «لكل 1 لتر» فقط؛ حجم كل خامة يُحسب من كثافتها هي</span>
+        <span className="text-xs text-[#8aa0a6]">تقديرك لكثافة المستحضر. «التشغيلة» و«لكل 1 كجم» وزنيتان ولا تحتاجانها. «لكل 1 لتر» يحوّل الجرامات إلى وزن بهذا التقدير، ثم يُحسب حجم كل خامة من كثافتها هي لا من هذا الرقم.</span>
       </div>
       <div className="overflow-x-auto">
         <table className="tbl">
@@ -1571,7 +1627,8 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch,onApply,appMaterials}){
             const g=baseGrams(r.pct);
             const kg=g/1000;
             const hasD=Number(r.density_g_per_ml)>0;
-            const rowVol=(hasD&&r.volume_ml!==null&&r.volume_ml!==undefined&&isFinite(Number(r.volume_ml)))?Number(r.volume_ml):null;
+            /* الحجم يتبع الوحدة المعروضة: جرامات الصف الظاهرة ÷ كثافة الخامة نفسها. */
+            const rowVol=(hasD&&isFinite(g)&&g>=0)?(g/Number(r.density_g_per_ml)):null;
             const open=openRow===i;
             return <React.Fragment key={i}>
             <tr>
@@ -1642,10 +1699,18 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch,onApply,appMaterials}){
               </div>
             </td></tr>}
             </React.Fragment>;
-          })}</tbody>
+          })}
+          <tr style={{borderTop:"2px solid #2a3d43"}}>
+            <td><b>المجموع</b></td>
+            <td><b style={{color:ok?"#6fd3a8":"#e5604f"}}>{fmtNum(total,2)}%</b></td>
+            <td><b>{fmtNum(res.formula.reduce((a,r)=>a+(isFinite(baseGrams(r.pct))?baseGrams(r.pct):0),0),1)}</b></td>
+            <td className="text-xs text-[#8aa0a6]">—</td>
+            <td className="text-xs" style={{color:ok?"#6fd3a8":"#e5604f"}}>{ok?"مطابق 100%":(total<100?"ناقص "+fmtNum(100-total,2)+"%":"زائد "+fmtNum(total-100,2)+"%")}</td>
+          </tr>
+          </tbody>
         </table>
       </div>
-      <p className="text-sm mt-3 flex items-center gap-2" style={{color:ok?"#6fd3a8":"#e5604f"}}><Icon name={ok?"check":"alert"} size={16}/>المجموع: {total.toFixed(2)}% {ok?"مطابق":"يجب أن يكون 100%"}</p>
+      <p className="text-sm mt-3 flex items-center gap-2" style={{color:ok?"#6fd3a8":"#e5604f"}}><Icon name={ok?"check":"alert"} size={16}/>المجموع: {total.toFixed(2)}% {ok?"مطابق 100%":(total<100?("ناقص "+fmtNum(100-total,2)+"% حتى 100%"):("زائد "+fmtNum(total-100,2)+"% عن 100%"))}</p>
       <p className="text-xs text-[#8aa0a6] mt-1">الحساب الوزني الأساسي بالجرام (% × الوزن الكلي ÷ 100). الملليلتر لكل خامة = جراماتها ÷ كثافتها هي، ولا يُقسم إجمالي الدفعة على كثافة واحدة. الخامة بلا كثافة تظهر «—» بدل رقم مخترع.</p>
     </Card>
     <Card title="محرك التشخيص والحلول (لا يُطبَّق تلقائياً)" icon="sparkles">
@@ -1741,10 +1806,21 @@ const CHAT_PROMPTS=[
 "أين يمكن أن يحدث تخلّب أو ترسيب أيوني في هذه التركيبة (كالسيوم أو فوسفات أو كبريتات أو معادن)، وهل أحتاج عامل تخلّب؟",
 "ما حدود الثبات الحراري لهذه التركيبة: أين أضيف المكوّنات الحساسة للحرارة، وما علامات التحلل أو التطاير التي أرصدها؟"
 ];
+const CHAT_GREETING="أهلاً بك يا هندسة. أنا معك كدكتور كيميائي وصياغة: اسألني في المذيبات والذوبانية، أو أسباب الترسيب والتعكير، أو ترتيب الإضافة والـ pH، أو ارفع صورة لأي تشغيلة لأحللها بصرياً.";
+const CHAT_KEY="fv_chat";
+const CHAT_MAX_MSGS=40;
+/* المحادثة تُحفظ كنص فقط على هذا الجهاز؛ صور المعاينة لا تُحفظ لأنها تتجاوز مساحة التخزين. */
+function loadChatMsgs(){
+  try{
+    const arr=JSON.parse(ls(CHAT_KEY,"[]"));
+    if(!Array.isArray(arr)) return [];
+    return arr.filter(m=>m&&typeof m.text==="string"&&m.text.trim())
+      .slice(-CHAT_MAX_MSGS)
+      .map(m=>({role:m.role==="user"?"user":"assistant",text:String(m.text).slice(0,4000)}));
+  }catch(e){ return []; }
+}
 function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size,density}){
-  const [msgs,setMsgs]=useState(()=>[
-    {role:"assistant",text:"أهلاً بك يا هندسة. أنا معك كدكتور كيميائي وصياغة: اسألني في المذيبات والذوبانية، أو أسباب الترسيب والتعكير، أو ترتيب الإضافة والـ pH، أو ارفع صورة لأي تشغيلة لأحللها بصرياً."}
-  ]);
+  const [msgs,setMsgs]=useState(()=>{ const h=loadChatMsgs(); return h.length?h:[{role:"assistant",text:CHAT_GREETING}]; });
   const [input,setInput]=useState("");
   const [files,setFiles]=useState([]);
   const [busy,setBusy]=useState(false);
@@ -1754,6 +1830,12 @@ function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size,densit
   useEffect(()=>{
     if(open && endRef.current) endRef.current.scrollIntoView({behavior:"smooth"});
   },[msgs,open,busy]);
+
+  useEffect(()=>{
+    try{
+      store(CHAT_KEY,JSON.stringify(msgs.slice(-CHAT_MAX_MSGS).map(m=>({role:m.role==="user"?"user":"assistant",text:String(m.text||"")}))));
+    }catch(e){}
+  },[msgs]);
 
   useEffect(()=>{
     if(!open) return;
@@ -1867,13 +1949,14 @@ function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size,densit
           </div>
         </div>
         <div className="flex items-center gap-1.5">
-          <button type="button" className="btn2 text-xs py-1 px-2" onClick={()=>{setMsgs([{role:"assistant",text:"تم بدء محادثة جديدة. ما السؤال أو الصورة التي تريد مناقشتها؟"}]);setFiles([]);setErr("");}}>مسح</button>
+          <button type="button" className="btn2 text-xs py-1 px-2" onClick={()=>{setMsgs([{role:"assistant",text:CHAT_GREETING}]);setFiles([]);setErr("");store(CHAT_KEY,"[]");}}>مسح المحادثة</button>
           <button type="button" className="btn2 p-1.5" onClick={onClose} aria-label="إغلاق الشات"><Icon name="x" size={16}/></button>
         </div>
       </div>
 
       <div className="px-3 pt-2.5 pb-2 flex flex-wrap gap-1.5 border-b border-[#1f2e33]/70">
         {QUICK.map(([label,pi],idx)=><button key={idx} type="button" disabled={busy} onClick={()=>sendMsg(null,CHAT_PROMPTS[pi])} className="btn2 text-[11px] py-1 px-2 leading-snug">{label}</button>)}
+        <p className="w-full text-[10px] text-[#8aa0a6] leading-snug mt-1">المحادثة محفوظة على هذا الجهاز كنص فقط؛ الصور لا تُحفظ. «مسح المحادثة» يمسح المحفوظ أيضاً.</p>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5 text-sm">
@@ -2063,6 +2146,7 @@ function App(){
   const [menuOpen,setMenuOpen]=useState(false);
   const [histOpen,setHistOpen]=useState(false);
   const [chatOpen,setChatOpen]=useState(false);
+  const [chatDensity,setChatDensity]=useState(1);
   const [provider,setProvider]=useState(()=>ls("fv_provider","gemini"));
   const [apiKey,setApiKey]=useState(()=>ls("fv_key",""));
   const [demo,setDemo]=useState(()=>ls("fv_demo","1")==="1");
@@ -2248,10 +2332,10 @@ function App(){
     {view==="lab"&&<>
       <QuickLab sector={sector} setSector={setSector} size={size} setSize={setSize} query={query} setQuery={setQuery} preset={preset} setPreset={setPreset} demo={demo} busy={busy} err={err} onAnalyze={analyze}/>
       {result&&<Result res={result} demo={demo}
-        onCopy={async()=>{const ok=await copyText(formatText(result,parseDensity(result?.qc?.density)));setToastMsg(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ، انسخ يدوياً");}}
+        onCopy={async()=>{const ok=await copyText(formatText(result,chatDensity||1));setToastMsg(ok?"تم نسخ التركيبة والـ SOP":"تعذّر النسخ، انسخ يدوياً");}}
         onPrint={()=>window.print()}
         onSave={()=>onSave(result)}
-        onApply={applySuggestion} appMaterials={appMaterials}
+        onApply={applySuggestion} appMaterials={appMaterials} onDensityChange={setChatDensity}
         onPatch={patch=>setResult(r=>{if(!r) return r; const next={...r,...patch}; return {...next,formulation_type:normalizeFormulationType(next.formulation_type),formula:normalizeIngredientRows(next.formula,(Number(r.size)||1)*1000)};})}/>}
     </>}
     {view==="compat"&&<Compat demo={demo} provider={provider} apiKey={apiKey} a={compatA} setA={setCompatA} b={compatB} setB={setCompatB} out={compatOut} setOut={setCompatOut}/>}
@@ -2262,7 +2346,7 @@ function App(){
       <Icon name="chat" size={22}/>
     </button>
 
-    <ChatModal open={chatOpen} onClose={()=>setChatOpen(false)} provider={provider} apiKey={apiKey} activeResult={result} sector={sector} size={size}/>
+    <ChatModal open={chatOpen} onClose={()=>setChatOpen(false)} provider={provider} apiKey={apiKey} activeResult={result} sector={sector} size={size} density={chatDensity}/>
 
     <Drawer open={menuOpen} onClose={()=>setMenuOpen(false)} side="right" title="القائمة" icon="menu">
       <div className="mb-4">
