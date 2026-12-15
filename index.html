@@ -44,6 +44,48 @@ body{background:#0b1114;color:#dfe7e3;font-family:'IBM Plex Sans Arabic',system-
 <script type="text/babel">
 const {useState,useEffect,useRef}=React;
 
+/* إدارة موحّدة لزر الرجوع: يغلق آخر طبقة فُتحت فقط، حتى مع تداخل الشات والقوائم. */
+const backOverlayStack=[];
+let backOverlaySequence=0;
+let backPopHandlerReady=false;
+let backPopSuppression=null;
+function ensureBackPopHandler(){
+  if(backPopHandlerReady) return;
+  window.addEventListener("popstate",e=>{
+    if(backPopSuppression!==null){
+      const destinationId=(e.state&&e.state.__fvOverlayId)||null;
+      if(destinationId===backPopSuppression){ backPopSuppression=null; return; }
+      backPopSuppression=null;
+    }
+    const top=backOverlayStack[backOverlayStack.length-1];
+    if(top) top.close();
+  });
+  backPopHandlerReady=true;
+}
+function useBackClosesOverlay(open,onClose,name){
+  const closeRef=useRef(onClose);
+  useEffect(()=>{closeRef.current=onClose;});
+  useEffect(()=>{
+    if(!open) return;
+    ensureBackPopHandler();
+    const previousState=window.history.state;
+    const token="fv-overlay-"+(++backOverlaySequence);
+    const base=previousState&&typeof previousState==="object"?previousState:{};
+    window.history.pushState({...base,__fvOverlayId:token,__fvOverlayName:name},"");
+    const entry={token,close:()=>closeRef.current()};
+    backOverlayStack.push(entry);
+    return ()=>{
+      const index=backOverlayStack.indexOf(entry);
+      if(index>=0) backOverlayStack.splice(index,1);
+      const current=window.history.state;
+      if(current&&current.__fvOverlayId===token){
+        backPopSuppression=(previousState&&previousState.__fvOverlayId)||null;
+        window.history.back();
+      }
+    };
+  },[open,name]);
+}
+
 const ls=(k,d)=>{try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 const jsonLs=k=>{try{return JSON.parse(ls(k,"[]"))}catch(e){return []}};
@@ -1659,6 +1701,7 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch,onApply,appMaterials}){
 }
 
 function Drawer({open,onClose,side,title,icon,children}){
+  useBackClosesOverlay(open,onClose,"drawer:"+title);
   const hidden=side==="right"?"translate-x-full":"-translate-x-full";
   return <div className={"fixed inset-0 z-40 noprint "+(open?"":"pointer-events-none")}>
     <div onClick={onClose} className={"absolute inset-0 bg-black/60 transition-opacity duration-200 "+(open?"opacity-100":"opacity-0")}></div>
@@ -1694,16 +1737,7 @@ function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size}){
     return ()=>{document.body.style.overflow=prev;};
   },[open]);
 
-  useEffect(()=>{
-    if(!open) return;
-    window.history.pushState({chatModal:true},"");
-    const onPop=()=>onClose();
-    window.addEventListener("popstate",onPop);
-    return ()=>{
-      window.removeEventListener("popstate",onPop);
-      if(window.history.state&&window.history.state.chatModal){ window.history.back(); }
-    };
-  },[open]);
+  useBackClosesOverlay(open,onClose,"chat");
 
   if(!open) return null;
 
