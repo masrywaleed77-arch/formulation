@@ -429,6 +429,17 @@ function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size}){
     return ()=>{document.body.style.overflow=prev;};
   },[open]);
 
+  useEffect(()=>{
+    if(!open) return;
+    window.history.pushState({chatModal:true},"");
+    const onPop=()=>onClose();
+    window.addEventListener("popstate",onPop);
+    return ()=>{
+      window.removeEventListener("popstate",onPop);
+      if(window.history.state&&window.history.state.chatModal){ window.history.back(); }
+    };
+  },[open]);
+
   if(!open) return null;
 
   function buildContextPrompt(){
