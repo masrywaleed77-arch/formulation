@@ -92,6 +92,51 @@ const LEVEL={ok:"#6fd3a8",warn:"#e9b949",danger:"#e5604f"};
 const sectorName=k=>(SECTORS.find(s=>s[0]===k)||SECTORS[3])[1];
 const sectorIcon=k=>(SECTORS.find(s=>s[0]===k)||SECTORS[3])[2];
 
+/* ===== قواعد الضبط والتحقق (Guardrails) — مرجع أساسي داخل منطق التطبيق =====
+   نسخة القواعد 1.0.0. أي فحص لا تتوفر بياناته في نموذج الخامات الحالي
+   يُعلَن كمتوقف (skipped) ولا تُخترع له قيم. */
+const GUARDRAILS={
+  "formulation_guardrails_version":"1.0.0",
+  "mass_and_percentage_rules":{
+    "total_percentage_target":100.0,
+    "percentage_tolerance":0.01,
+    "primary_basis":"weight_grams_or_kg",
+    "require_exact_batch_weight_match":true,
+    "weight_tolerance_grams":0.1,
+    "technical_active_formula":"active_net_weight / (purity_percent / 100)",
+    "volume_calculation_mode":"per_ingredient_density",
+    "forbid_single_bulk_density_division":true
+  },
+  "chemistry_and_compatibility_rules":{
+    "enforce_formulation_type_compatibility":true,
+    "forbid_ambiguous_slash_solvents_in_final_table":true,
+    "incompatible_solvents_by_formulation":{
+      "EC":["water","ethylene_glycol_high_polar","incompatible_polar_solvents"],
+      "SC":["unemulsified_water_immiscible_bulk_solvents_without_dispersant"],
+      "SL":["water_insoluble_solvents"]
+    },
+    "require_emulsifier_system_review":["EC","EW","ME"]
+  },
+  "output_and_lab_verification_rules":{
+    "run_pre_render_validation":true,
+    "block_or_auto_fix_on_validation_failure":true,
+    "require_lab_trial_disclaimer":true,
+    "required_lab_checks":["solubility_and_clarity","cold_and_heat_stability","emulsification_in_hard_and_soft_water"]
+  }
+};
+const GUARDRAILS_VERSION=GUARDRAILS.formulation_guardrails_version;
+
+const LAB_TRIAL_DISCLAIMER="النتيجة مسودة أولية توجيهية وليست تركيبة معتمدة للتصنيع. لا تُعتمد قبل اختبار عملي في المعمل: الذائبية والشفافية، الثبات في الحرارة والبرودة، والاستحلاب في ماء عسر وماء يسر.";
+
+const LAB_CHECK_LABELS={
+  solubility_and_clarity:"الذائبية والشفافية",
+  cold_and_heat_stability:"الثبات في البرودة والحرارة",
+  emulsification_in_hard_and_soft_water:"الاستحلاب في ماء عسر وماء يسر"
+};
+
+const GUARD_STATUS={pass:"#6fd3a8",warn:"#e9b949",fail:"#e5604f",skipped:"#8aa0a6",manual:"#e9b949"};
+const GUARD_STATUS_LABEL={pass:"نجح",warn:"جزئي",fail:"فشل",skipped:"متوقف (بيانات ناقصة)",manual:"يدوي"};
+
 const SYS=`أنت كبير المهندسين الكيميائيين ومطور التركيبات الصناعية. قواعد صارمة: مجموع النسب 100% بالضبط. اذكر الاسم التجاري المتداول في السوق المصري بجانب الاسم العلمي (INCI/IUPAC). لا تجامل في الأخطاء الكيميائية الخطيرة، وصحّحها فوراً. قدم بدائل عملية متوفرة في السوق. أعد JSON فقط بدون أي نص قبله أو بعده بهذا الشكل:
 {"title":"","audit":[{"level":"ok|warn|danger","text":""}],"formula":[{"name":"","inci":"","pct":0,"func":"","price":0}],"sop":[{"step":"","temp":"","speed":"","wait":""}],"qc":{"ph":"","density":"","ppe":[""],"warnings":[""]}}
 السعر price بالجنيه المصري للكيلو وهو تقديري.`;
@@ -155,6 +200,156 @@ function normalizeFormulaData(rawObj){
   };
 
   return {title,audit,formula,sop,qc};
+}
+
+/* ===== بوابة التحقق قبل العرض والحفظ =====
+   validateFormulation(batchWeightGrams, ingredients, formulationType, rules)
+   - ingredients: أسطر التركيبة الحقيقية في التطبيق {name, inci, pct, func, price}
+     مع حقول اختيارية إن وُجدت لاحقاً: {grams, density, purity, tags}.
+   - formulationType: التطبيق لا يملك تصنيف EC/SC/SL/EW/ME؛ يمرَّر له القطاع
+     الحالي (fert / cosm / clean / gen) وتُعلَن الفحوص التي تعتمد على التصنيف
+     كمتوقفة بدل اختراع تصنيف أو وسوم.
+   لا تُعدّل هذه الدالة أي حساب قائم؛ هي طبقة تحقق إضافية فقط. */
+function validateFormulation(batchWeightGrams, ingredients, formulationType, rules){
+  const R=(rules&&typeof rules==="object")?rules:GUARDRAILS;
+  const mpr=R.mass_and_percentage_rules||{};
+  const ccr=R.chemistry_and_compatibility_rules||{};
+  const ovr=R.output_and_lab_verification_rules||{};
+  const rows=Array.isArray(ingredients)?ingredients:[];
+  const batch=Number(batchWeightGrams);
+  const batchKnown=Number.isFinite(batch)&&batch>0;
+  const pctTarget=Number.isFinite(Number(mpr.total_percentage_target))?Number(mpr.total_percentage_target):100;
+  const pctTol=Number.isFinite(Number(mpr.percentage_tolerance))?Number(mpr.percentage_tolerance):0.01;
+  const wTol=Number.isFinite(Number(mpr.weight_tolerance_grams))?Number(mpr.weight_tolerance_grams):0.1;
+  const typeLabel=String(formulationType||"—");
+  const checks=[];
+  const add=(id,label,status,detail)=>checks.push({id,label,status,detail});
+
+  const rowsP=rows.map((r,i)=>{
+    const o=(r&&typeof r==="object")?r:{};
+    const pctRaw=Number(o.pct);
+    const pct=Number.isFinite(pctRaw)?pctRaw:0;
+    const gRaw=Number(o.grams);
+    const hasGrams=Number.isFinite(gRaw)&&gRaw>=0;
+    const grams=hasGrams?gRaw:(batchKnown?(pct/100)*batch:0);
+    const dRaw=Number(o.density);
+    const density=(Number.isFinite(dRaw)&&dRaw>0)?dRaw:null;
+    const pRaw=Number(o.purity);
+    const purity=(Number.isFinite(pRaw)&&pRaw>0&&pRaw<=100)?pRaw:null;
+    const tags=Array.isArray(o.tags)?o.tags.map(t=>String(t||"").toLowerCase().trim()).filter(Boolean):null;
+    return {i,name:String(o.name||("خامة "+(i+1))).trim(),pct,grams,hasGrams,density,purity,tags};
+  });
+
+  // 1) مجموع النسب = 100 داخل التسماحية
+  const totalPct=rowsP.reduce((s,r)=>s+r.pct,0);
+  const pctGap=Math.abs(totalPct-pctTarget);
+  if(!rowsP.length){
+    add("percentage_total","مجموع النسب = "+pctTarget+"%","fail","لا توجد خامات في التركيبة، فلا يمكن التحقق من مجموع النسب.");
+  }else if(pctGap<=pctTol){
+    add("percentage_total","مجموع النسب = "+pctTarget+"%","pass","المجموع "+totalPct.toFixed(2)+"% والفرق "+pctGap.toFixed(2)+"% داخل التسماحية ±"+pctTol+"%.");
+  }else{
+    add("percentage_total","مجموع النسب = "+pctTarget+"%","fail","المجموع "+totalPct.toFixed(2)+"% والفرق "+pctGap.toFixed(2)+"% أكبر من التسماحية ±"+pctTol+"%.");
+  }
+
+  // 2) مجموع الأوزان = وزن الدفعة
+  const totalGrams=rowsP.reduce((s,r)=>s+r.grams,0);
+  if(!batchKnown){
+    add("batch_weight_match","مجموع الأوزان = وزن الدفعة","skipped","وزن الدفعة غير محدد لهذه التركيبة، فلا يمكن مطابقته.");
+  }else{
+    const wGap=Math.abs(totalGrams-batch);
+    const explicit=rowsP.filter(r=>r.hasGrams).length;
+    const basis=(explicit===rowsP.length)
+      ?"كل الأوزان صريحة لكل خامة."
+      :(explicit>0
+        ?"خليط: "+explicit+" سطراً بوزن صريح والباقي محسوب من النسب."
+        :"الأوزان محسوبة من النسب × وزن الدفعة، فالفحص تأكيد اتساق داخلي حتى تُضاف أوزان صريحة لكل خامة.");
+    if(wGap<=wTol){
+      add("batch_weight_match","مجموع الأوزان = وزن الدفعة","pass","المجموع "+fmtNum(totalGrams,1)+" جم مقابل دفعة "+fmtNum(batch,1)+" جم (تسماحية "+wTol+" جم). "+basis);
+    }else{
+      add("batch_weight_match","مجموع الأوزان = وزن الدفعة","fail","المجموع "+fmtNum(totalGrams,1)+" جم ووزن الدفعة "+fmtNum(batch,1)+" جم، بفرق "+fmtNum(wGap,1)+" جم أكبر من التسماحية "+wTol+" جم. "+basis);
+    }
+  }
+
+  // 3) توافق المذيبات مع نوع المستحضر
+  const typeMap=ccr.incompatible_solvents_by_formulation||{};
+  const typeKey=typeLabel.toUpperCase().trim();
+  const incompatList=typeMap[typeKey]||typeMap[typeLabel.trim()]||null;
+  if(ccr.enforce_formulation_type_compatibility===false){
+    add("type_compatibility","توافق المذيبات مع نوع المستحضر","skipped","القاعدة معطّلة في إعدادات الضبط (enforce_formulation_type_compatibility = false).");
+  }else if(!incompatList){
+    add("type_compatibility","توافق المذيبات مع نوع المستحضر","skipped","القاعدة تعرّف قوائم ممنوعات لـ EC وSC وSL فقط، ونوع المستحضر في التطبيق هو القطاع («"+typeLabel+"») وليس تصنيفاً فيزيائياً. لم تُخترع قائمة ممنوعات بديلة.");
+  }else if(!rowsP.some(r=>r.tags&&r.tags.length)){
+    add("type_compatibility","توافق المذيبات مع نوع المستحضر","skipped","قائمة الممنوعات موجودة للنوع "+typeKey+"، لكن أسطر التركيبة لا تحمل وسوم خامات (tags) مثل water أو water_insoluble_solvents، فلا يمكن مطابقتها. لم تُخمَّن الوسوم.");
+  }else{
+    const norm=s=>String(s||"").toLowerCase().replace(/[\s\-]+/g,"_");
+    const banned=incompatList.map(norm);
+    const hits=rowsP.filter(r=>(r.tags||[]).map(norm).some(t=>banned.indexOf(t)>=0));
+    if(hits.length){
+      add("type_compatibility","توافق المذيبات مع نوع المستحضر","fail","خامات غير متوافقة مع النوع "+typeKey+": "+hits.map(r=>r.name).join("، ")+".");
+    }else{
+      add("type_compatibility","توافق المذيبات مع نوع المستحضر","pass","لا سطر يحمل وسماً ممنوعاً للنوع "+typeKey+".");
+    }
+  }
+
+  // 4) منع الأسماء التي فيها "/" غير محسومة
+  const slash=rowsP.filter(r=>r.name.indexOf("/")>=0);
+  if(ccr.forbid_ambiguous_slash_solvents_in_final_table===false){
+    add("ambiguous_slash","منع الأسماء غير المحسومة (/)","skipped","القاعدة معطّلة في إعدادات الضبط (forbid_ambiguous_slash_solvents_in_final_table = false).");
+  }else if(slash.length){
+    add("ambiguous_slash","منع الأسماء غير المحسومة (/)","fail","هذه الأسطر تحمل أكثر من اسم أو خامة في خلية واحدة: "+slash.map(r=>r.name).join("، ")+". حدّد خامة واحدة لكل سطر قبل العرض أو الحفظ.");
+  }else{
+    add("ambiguous_slash","منع الأسماء غير المحسومة (/)","pass","لا يوجد اسم خامة مختلط بـ «/».");
+  }
+
+  // 5) الحجم بكثافة كل خامة (يُمنع القسمة على كثافة واحدة)
+  const withD=rowsP.filter(r=>r.density);
+  const noD=rowsP.filter(r=>!r.density);
+  const volumes=withD.map(r=>({name:r.name,grams:r.grams,density:r.density,ml:r.grams/r.density}));
+  if(!rowsP.length){
+    add("volume_per_density","الحجم بكثافة كل خامة","skipped","لا توجد خامات.");
+  }else if(!withD.length){
+    add("volume_per_density","الحجم بكثافة كل خامة","skipped","لا يحمل أي سطر كثافته الخاصة، والقاعدة تمنع قسمة إجمالي الدفعة على كثافة واحدة (forbid_single_bulk_density_division)، فلم يُحسب أي حجم.");
+  }else if(noD.length){
+    add("volume_per_density","الحجم بكثافة كل خامة","warn","حُسب الحجم من كثافتها لـ "+withD.length+" خامة، و"+noD.length+" سطراً بلا كثافة لم يُحسب له حجم: "+noD.map(r=>r.name).join("، ")+". لم تُستخدم كثافة واحدة بدلاً منها.");
+  }else{
+    add("volume_per_density","الحجم بكثافة كل خامة","pass","حُسب الحجم لكل خامة من كثافتها الخاصة ("+withD.length+" خامة).");
+  }
+
+  // 6) المعادلة الفنية للمادة الفعالة
+  const withP=rowsP.filter(r=>r.purity);
+  if(!withP.length){
+    add("technical_active","المعادلة الفنية للمادة الفعالة","skipped","لا يحمل أي سطر نسبة نقاء (purity_percent)، فلا يمكن تطبيق active_net_weight / (purity_percent / 100). لم تُفترض نسبة نقاء.");
+  }else{
+    add("technical_active","المعادلة الفنية للمادة الفعالة","pass","طُبقت على "+withP.length+" سطراً: "+withP.map(r=>r.name+" = "+fmtNum(r.grams/(r.purity/100),1)+" جم فني مقابل "+fmtNum(r.grams,1)+" جم فعال").join("، ")+".");
+  }
+
+  // 7) مراجعة نظام الاستحلاب
+  const emul=(Array.isArray(ccr.require_emulsifier_system_review)?ccr.require_emulsifier_system_review:[]).map(s=>String(s).toUpperCase());
+  if(emul.length&&emul.indexOf(typeKey)>=0){
+    add("emulsifier_review","مراجعة نظام الاستحلاب","manual","النوع "+typeKey+" يتطلب مراجعة نظام المستحلبات قبل الاعتماد.");
+  }else{
+    add("emulsifier_review","مراجعة نظام الاستحلاب","skipped","القاعدة تطلب المراجعة لأنواع "+(emul.join(" / ")||"—")+" فقط، ونوع المستحضر الحالي («"+typeLabel+"») ليس منها.");
+  }
+
+  // 8) فحوص المعمل المطلوبة قبل الاعتماد
+  const reqChecks=Array.isArray(ovr.required_lab_checks)?ovr.required_lab_checks:[];
+  add("lab_checks","فحوص المعمل قبل الاعتماد","manual",(reqChecks.map(k=>LAB_CHECK_LABELS[k]||k).join(" · ")||"لم تحدد القاعدة فحوصاً")+" — تُنفَّذ عملياً في المعمل.");
+
+  const errors=checks.filter(c=>c.status==="fail");
+  const ok=errors.length===0;
+  return {
+    version:String(R.formulation_guardrails_version||""),
+    formulationType:typeLabel,
+    batchWeightGrams:batchKnown?batch:null,
+    ok,
+    blockSaving:ovr.block_or_auto_fix_on_validation_failure!==false&&!ok,
+    totalPct,
+    totalGrams,
+    volumes,
+    checks,
+    errors:errors.map(c=>c.detail),
+    skipped:checks.filter(c=>c.status==="skipped").map(c=>c.label)
+  };
 }
 
 async function callRawAI(provider,key,instr,userText,images=[]){
@@ -321,6 +516,7 @@ function Result({res,onCopy,onSave,onPrint,demo}){
   const ok=Math.abs(total-100)<0.01;
   const batchVal=Number(res.size)||1;
   const dVal=Number(density)>0?Number(density):1;
+  const guard=validateFormulation(batchVal*1000,res.formula,res.sector,GUARDRAILS);
 
   const baseGrams=pct=>{
     const p=Number(pct)||0;
@@ -331,6 +527,28 @@ function Result({res,onCopy,onSave,onPrint,demo}){
 
   return <div className="printable">
     {demo&&<div className="panel p-3 mb-3 text-sm text-[#e9b949] flex gap-2"><Icon name="info"/>تركيبة نموذجية للشرح، وليست معتمدة للتصنيع قبل اختبار معملي.</div>}
+    <div className="panel p-3 mb-3 text-sm" style={{borderRight:"3px solid #e9b949"}}>
+      <p className="flex gap-2 items-center text-[#e9b949] font-bold mb-1"><Icon name="alert" size={16}/>تنبيه إلزامي مع كل تركيبة</p>
+      <p className="leading-relaxed">{LAB_TRIAL_DISCLAIMER}</p>
+    </div>
+    <Card title={"بوابة التحقق قبل العرض والحفظ — v"+guard.version} icon="shield">
+      <p className="text-sm mb-3 flex items-center gap-2" style={{color:guard.ok?"#6fd3a8":"#e5604f"}}>
+        <Icon name={guard.ok?"check":"alert"} size={16}/>
+        {guard.ok?"كل الفحوص المتاحة نجحت، والحفظ مسموح.":"التحقق فشل: الحفظ موقوف حتى تصحّح الأخطاء أدناه. لا يصحّح التطبيق التركيبة تلقائياً."}
+      </p>
+      <div className="space-y-2">
+        {guard.checks.map(c=><div key={c.id} className="text-sm pr-3" style={{borderRight:"3px solid "+(GUARD_STATUS[c.status]||"#8aa0a6")}}>
+          <span className="font-bold" style={{color:GUARD_STATUS[c.status]||"#8aa0a6"}}>{GUARD_STATUS_LABEL[c.status]||c.status}</span>
+          <span className="text-[#dfe7e3]"> · {c.label}</span>
+          <div className="text-xs text-[#8aa0a6] mt-0.5 leading-relaxed">{c.detail}</div>
+        </div>)}
+      </div>
+      {guard.volumes.length>0&&<div className="mt-3">
+        <p className="text-xs text-[#8aa0a6] mb-1">الحجم المحسوب بكثافة كل خامة:</p>
+        <ul className="list-disc pr-5 text-xs space-y-0.5">{guard.volumes.map((v,i)=><li key={i}>{v.name}: {fmtNum(v.ml,1)} مل (كثافة {fmtNum(v.density,3)} كجم/لتر)</li>)}</ul>
+      </div>}
+      <p className="text-xs text-[#8aa0a6] mt-2">قواعد الضبط v{guard.version}: أي فحص لا تتوفر بياناته يُعلَن كمتوقف، ولا تُخترع له قيم.</p>
+    </Card>
     <Card title={"الفحص والتصحيح الكيميائي: "+res.title} icon="shield">
       {res.audit.map((a,i)=><p key={i} className="text-sm mb-2 pr-3" style={{borderRight:"3px solid "+(LEVEL[a.level]||"#8aa0a6")}}>{a.text}</p>)}
     </Card>
@@ -390,7 +608,8 @@ function Result({res,onCopy,onSave,onPrint,demo}){
     {(onCopy||onSave||onPrint)&&<div className="flex flex-wrap gap-2 noprint">
       {onCopy&&<button className="btn2" onClick={onCopy}><Icon name="copy" size={16}/>نسخ التركيبة والـ SOP</button>}
       {onPrint&&<button className="btn2" onClick={onPrint}><Icon name="printer" size={16}/>طباعة / حفظ PDF</button>}
-      {onSave&&<button className="btn" onClick={onSave}><Icon name="save" size={16}/>احفظ في الخزنة</button>}
+      {onSave&&<button className="btn" onClick={onSave} disabled={!guard.ok} title={guard.ok?"احفظ التركيبة في الخزنة":"الحفظ موقوف: بوابة التحقق فشلت"} style={guard.ok?undefined:{opacity:0.45,cursor:"not-allowed"}}><Icon name="save" size={16}/>احفظ في الخزنة</button>}
+      {onSave&&!guard.ok&&<p className="text-xs text-[#e5604f] w-full">الحفظ موقوف لأن بوابة التحقق فشلت. صحّح التركيبة وأعد التحليل، ثم احفظ.</p>}
     </div>}
   </div>;
 }
@@ -844,6 +1063,8 @@ function App(){
   }
 
   const onSave=res=>{
+    const g=validateFormulation((Number(res.size)||1)*1000,res.formula,res.sector,GUARDRAILS);
+    if(!g.ok){ setToastMsg("لم يُحفظ: بوابة التحقق فشلت، راجع الأخطاء أعلى النتيجة"); return; }
     setItems(v=>[{id:Date.now(),date:new Date().toLocaleDateString("ar-EG"),title:res.title,sector:res.sector,size:res.size,formula:res.formula,sop:res.sop,qc:res.qc,audit:res.audit,notes:""},...v]);
     setToastMsg("تم الحفظ في الخزنة");
   };
