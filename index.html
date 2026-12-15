@@ -1207,6 +1207,9 @@ function Card({title,icon,children,className=""}){
 }
 
 function formatText(res,density=1){
+  const qc=res?.qc&&typeof res.qc==="object"?res.qc:{};
+  const ppe=Array.isArray(qc.ppe)?qc.ppe:[];
+  const warnings=Array.isArray(qc.warnings)?qc.warnings:[];
   const batchKg=Number(res.size)||1;
   const lines=[res.title,"","— التركيبة (أساس "+batchKg+" كجم/لتر | كثافة تقديرية "+density+" كجم/لتر) —"];
   res.formula.forEach(r=>{
@@ -1218,8 +1221,8 @@ function formatText(res,density=1){
   });
   lines.push("","— خطوات الخلط —");
   res.sop.forEach((s,i)=>lines.push((i+1)+". "+s.step+" | حرارة: "+s.temp+" | تقليب: "+s.speed+" | انتظار: "+s.wait));
-  lines.push("","— الجودة والسلامة —","pH: "+res.qc.ph,"الكثافة: "+res.qc.density,"PPE: "+res.qc.ppe.join("، "));
-  res.qc.warnings.forEach(w=>lines.push("تحذير: "+w));
+  lines.push("","— الجودة والسلامة —","pH: "+(qc.ph??"—"),"الكثافة: "+(qc.density??"—"),"PPE: "+(ppe.length?ppe.join("، "):"—"));
+  warnings.forEach(w=>lines.push("تحذير: "+w));
   return lines.join("\n");
 }
 
@@ -1228,6 +1231,21 @@ async function copyText(txt){
   catch(e){
     try{const t=document.createElement("textarea");t.value=txt;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove();return true;}catch(e2){return false;}
   }
+}
+
+function qcDisplay(qc){
+  const safe=qc&&typeof qc==="object"?qc:{};
+  return {ph:safe.ph??"—",density:safe.density??"—",ppe:Array.isArray(safe.ppe)&&safe.ppe.length?safe.ppe.join("، "):"—",warnings:Array.isArray(safe.warnings)?safe.warnings:[]};
+}
+
+function QCSummary({qc}){
+  const view=qcDisplay(qc);
+  return <>
+    <p className="text-sm mb-1">الـ pH المستهدف: <b>{view.ph}</b></p>
+    <p className="text-sm mb-2">الكثافة المتوقعة: <b>{view.density}</b></p>
+    <p className="text-sm mb-1">معدات الوقاية (PPE): {view.ppe}</p>
+    <ul className="list-disc pr-5 text-sm text-[#e9b949]">{view.warnings.map((w,i)=><li key={i}>{w}</li>)}</ul>
+  </>;
 }
 
 function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
@@ -1449,10 +1467,7 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
       </ol>
     </Card>
     <Card title="الجودة والسلامة" icon="thermo">
-      <p className="text-sm mb-1">الـ pH المستهدف: <b>{res.qc.ph}</b></p>
-      <p className="text-sm mb-2">الكثافة المتوقعة: <b>{res.qc.density}</b></p>
-      <p className="text-sm mb-1">معدات الوقاية (PPE): {res.qc.ppe.join("، ")}</p>
-      <ul className="list-disc pr-5 text-sm text-[#e9b949]">{res.qc.warnings.map((w,i)=><li key={i}>{w}</li>)}</ul>
+      <QCSummary qc={res.qc}/>
     </Card>
     {(onCopy||onSave||onPrint)&&<div className="flex flex-wrap gap-2 noprint">
       {onCopy&&<button className="btn2" onClick={onCopy}><Icon name="copy" size={16}/>نسخ التركيبة والـ SOP</button>}
