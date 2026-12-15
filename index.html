@@ -74,7 +74,9 @@ const ICONS={
   eyeOff:"M17.9 17.9A10.8 10.8 0 0 1 12 19c-6.5 0-10-7-10-7a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A10.9 10.9 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22",
   chat:"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
   send:"M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z",
-  image:"M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21"
+  image:"M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.5 10a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 15l-5-5L5 21",
+  download:"M12 3v12M7 10l5 5 5-5M4 21h16",
+  upload:"M12 21V9M7 14l5-5 5 5M4 3h16"
 };
 const Icon=({name,size=18})=>(
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{flexShrink:0}}>
@@ -785,6 +787,62 @@ function App(){
   const deleteHistory=id=>setHistory(h=>h.filter(x=>x.id!==id));
   const clearHistory=()=>setHistory([]);
 
+  const backupFileRef=useRef(null);
+
+  function exportBackup(){
+    try{
+      const data={
+        app:"formulation",
+        type:"backup",
+        version:1,
+        exportedAt:new Date().toISOString(),
+        provider:ls("fv_provider","gemini"),
+        demo:ls("fv_demo","1")==="1",
+        history:jsonLs("fv_history"),
+        vault:jsonLs("fv_vault"),
+        note:"مفتاح الـ API غير مضمّن في هذا الملف."
+      };
+      const name="formulation-backup-"+new Date().toISOString().slice(0,10)+".json";
+      const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement("a");
+      a.href=url;
+      a.download=name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(()=>URL.revokeObjectURL(url),3000);
+      setToastMsg("تم تنزيل ملف النسخة الاحتياطية");
+    }catch(e){
+      setToastMsg("تعذّر إنشاء ملف النسخة الاحتياطية");
+    }
+  }
+
+  function importBackup(e){
+    const f=e.target.files&&e.target.files[0];
+    e.target.value="";
+    if(!f) return;
+    const reader=new FileReader();
+    reader.onload=()=>{
+      let d=null;
+      try{ d=JSON.parse(String(reader.result||"")); }catch(err){ setToastMsg("الملف غير صالح: ليس ملف JSON"); return; }
+      const hasH=!!(d&&Array.isArray(d.history));
+      const hasV=!!(d&&Array.isArray(d.vault));
+      if(!hasH&&!hasV){ setToastMsg("الملف غير صالح: لا يحتوي سجلاً ولا خزنة"); return; }
+      const h=hasH?d.history:[];
+      const v=hasV?d.vault:[];
+      const msg="سيتم استبدال بيانات هذا الجهاز بمحتوى الملف:\n• السجل: "+h.length+" تركيبة (الحالي "+history.length+")\n• الخزنة: "+v.length+" تركيبة (الحالي "+items.length+")\n• مفتاح الـ API لن يتغيّر.\n\nهل تريد المتابعة؟";
+      if(!window.confirm(msg)){ setToastMsg("تم إلغاء الاستيراد"); return; }
+      if(hasH) setHistory(h);
+      if(hasV) setItems(v);
+      if(d.provider==="claude"||d.provider==="gemini") setProvider(d.provider);
+      if(typeof d.demo==="boolean") setDemo(d.demo);
+      setToastMsg("تم الاستيراد: "+h.length+" في السجل و"+v.length+" في الخزنة");
+    };
+    reader.onerror=()=>setToastMsg("تعذّر قراءة الملف");
+    reader.readAsText(f);
+  }
+
   const onSave=res=>{
     setItems(v=>[{id:Date.now(),date:new Date().toLocaleDateString("ar-EG"),title:res.title,sector:res.sector,size:res.size,formula:res.formula,sop:res.sop,qc:res.qc,audit:res.audit,notes:""},...v]);
     setToastMsg("تم الحفظ في الخزنة");
@@ -847,6 +905,15 @@ function App(){
       <div>
         <p className="text-sm text-[#8aa0a6] mb-2">وضع المعاينة</p>
         <button className={"btn2 w-full justify-start "+(demo?"chip-on":"")} onClick={()=>setDemo(!demo)} aria-pressed={demo}><Icon name="sparkles" size={16}/>{demo?"مفعّل: تحليل من التركيبات الجاهزة":"متوقف: استخدام الذكاء الاصطناعي"}</button>
+      </div>
+      <div className="mt-4 panel p-3">
+        <p className="text-sm text-[#8aa0a6] mb-2">النسخ الاحتياطي</p>
+        <p className="text-xs text-[#8aa0a6] mb-3">ملف واحد يحتوي السجل والخزنة والإعدادات. مفتاح الـ API لا يُحفظ في الملف، فبعد الاستعادة أدخله مرة أخرى.</p>
+        <div className="flex gap-2">
+          <button className="btn2 flex-1" onClick={exportBackup}><Icon name="download" size={16}/>تصدير نسخة</button>
+          <button className="btn2 flex-1" onClick={()=>backupFileRef.current&&backupFileRef.current.click()}><Icon name="upload" size={16}/>استيراد نسخة</button>
+        </div>
+        <input ref={backupFileRef} type="file" accept="application/json,.json" className="hidden" onChange={importBackup} aria-label="ملف النسخة الاحتياطية"/>
       </div>
     </Drawer>
 
