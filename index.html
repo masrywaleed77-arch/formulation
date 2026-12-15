@@ -1607,10 +1607,10 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch,onApply,appMaterials,onD
         <button type="button" onClick={()=>setUnitMode("1kg")} className={"btn2 text-xs "+(unitMode==="1kg"?"chip-on":"")}>لكل 1 كجم (وزني)</button>
         <button type="button" onClick={()=>setUnitMode("1l")} className={"btn2 text-xs "+(unitMode==="1l"?"chip-on":"")}>لكل 1 لتر (حجمي)</button>
       </div>
-      <div className="flex items-center gap-2 mb-3 noprint">
+      <div className="flex flex-wrap items-center gap-2 mb-3 noprint">
         <label className="text-xs text-[#8aa0a6] whitespace-nowrap">الكثافة (كجم/لتر):</label>
         <input type="number" min="0.4" max="2.5" step="0.01" className="inp py-1.5 text-sm max-w-[120px]" value={density} onChange={e=>setDensity(parseFloat(e.target.value)||1)} aria-label="الكثافة بالكيلوجرام لكل لتر"/>
-        <span className="text-xs text-[#8aa0a6]">تقديرك لكثافة المستحضر. «التشغيلة» و«لكل 1 كجم» وزنيتان ولا تحتاجانها. «لكل 1 لتر» يحوّل الجرامات إلى وزن بهذا التقدير، ثم يُحسب حجم كل خامة من كثافتها هي لا من هذا الرقم.</span>
+        <span className="text-xs text-[#8aa0a6] basis-full leading-relaxed">تقديرك لكثافة المستحضر. «التشغيلة» و«لكل 1 كجم» وزنيتان ولا تحتاجانها. «لكل 1 لتر» يحوّل الجرامات إلى وزن بهذا التقدير، ثم يُحسب حجم كل خامة من كثافتها هي لا من هذا الرقم.</span>
       </div>
       <div className="overflow-x-auto">
         <table className="tbl">
