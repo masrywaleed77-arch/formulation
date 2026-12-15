@@ -177,7 +177,7 @@ function normalizeIngredientRows(formulaArr,batchG){
     const gRaw=Number(item.grams);
     const grams=(Number.isFinite(gRaw)&&gRaw>=0)?gRaw:(batchG?(pctNum/100)*batchG:null);
     const volume=(grams!==null&&density!==null)?(grams/density):null;
-    const pSrc=(item.purity_percent!==undefined)?item.purity_percent:item.purity;
+    const pSrc=(item.purity_assumed===true)?undefined:((item.purity_percent!==undefined)?item.purity_percent:item.purity);
     const pNum=Number(pSrc);
     const puritySet=(pSrc!==undefined&&pSrc!==null&&pSrc!==""&&Number.isFinite(pNum));
     return {
@@ -652,14 +652,14 @@ function Result({res,onCopy,onSave,onPrint,demo,onPatch}){
             return <React.Fragment key={i}>
             <tr>
               <td><b>{r.name}</b><div className="text-xs text-[#8aa0a6]">{r.inci}</div>
-                {onPatch&&<button type="button" onClick={()=>setOpenRow(open?-1:i)} className="btn2 text-[11px] py-0.5 px-1.5 mt-1 noprint" aria-expanded={open}>{open?"إخفاء":"كثافة/وسوم/نقاء"}</button>}
+                {onPatch&&<button type="button" onClick={()=>setOpenRow(open?-1:i)} className="btn2 text-[11px] py-0.5 px-1.5 mt-1 noprint" aria-expanded={open} title="كثافة الخامة ووسومها ونسبة نقائها">{open?"إخفاء":"تفاصيل"}</button>}
               </td>
               <td>{r.pct}%</td>
               <td><b>{fmtNum(g,g<10?2:1)}</b></td>
               <td>
                 {rowVol!==null
                   ?<><div><b>{fmtNum(rowVol,rowVol<10?2:1)} مل</b></div><div className="text-xs text-[#8aa0a6]">بكثافة الخامة</div></>
-                  :<><div className="text-[#8aa0a6]">—</div><div className="text-xs text-[#8aa0a6]">الكثافة غير محددة</div></>}
+                  :<><div className="text-[#8aa0a6]">—</div><div className="text-xs text-[#8aa0a6]">بلا كثافة</div></>}
                 <div className="text-xs text-[#8aa0a6]">{fmtNum(kg,3)} كجم</div>
               </td>
               <td>{r.func}</td>
