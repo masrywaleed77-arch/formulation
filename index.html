@@ -246,18 +246,35 @@ const LAB_CHECK_LABELS={
 const GUARD_STATUS={pass:"#6fd3a8",warn:"#e9b949",fail:"#e5604f",skipped:"#8aa0a6",manual:"#e9b949"};
 const GUARD_STATUS_LABEL={pass:"نجح",warn:"جزئي",fail:"فشل",skipped:"متوقف (بيانات ناقصة)",manual:"يدوي"};
 
-const SYS=`أنت كبير المهندسين الكيميائيين ومطور التركيبات الصناعية. قواعد صارمة: مجموع النسب 100% بالضبط. اذكر الاسم التجاري المتداول في السوق المصري بجانب الاسم العلمي (INCI/IUPAC). لا تجامل في الأخطاء الكيميائية الخطيرة، وصحّحها فوراً. قدم بدائل عملية متوفرة في السوق. أعد JSON فقط بدون أي نص قبله أو بعده بهذا الشكل:
+const SYS=`أنت كبير المهندسين الكيميائيين ومتخصص المذيبات ومطور التركيبات الصناعية. قواعد صارمة: مجموع النسب 100% بالضبط. اذكر الاسم التجاري المتداول في السوق المصري بجانب الاسم العلمي (INCI/IUPAC). لا تجامل في الأخطاء الكيميائية الخطيرة، وصحّحها فوراً. قدم بدائل عملية متوفرة في السوق.
+
+حلّل بمنطق كيميائي صريح واذكر السبب لا الحكم فقط، في هذه المحاور كلما كانت لها صلة:
+- قطبية المذيب والذوبانية: قطبي / شبه قطبي / غير قطبي، الروابط الهيدروجينية، ومبدأ أن الشبيه يذيب شبيهه، وهل الخامة ستبقى في المحلول أم ستنفصل.
+- الترسيب والتعكير وفصل الأطوار: ترسيب أيوني (كالسيوم مع فوسفات أو كبريتات)، تجاوز حد الذوبانية والتبلور، نقطة العكارة للمستحلبات غير الأيونية، انقلاب الأطوار، وأثر الكهارل والماء العسر.
+- التخلّب: أيونات المعادن الحرة، وأدوار EDTA والسترات، ومتى يتعطّل التخلّب أو يزاحم المادة الفعالة.
+- التأين والـ pH: pKa ونسبة التأين، وأثر الـ pH على الذوبانية والثبات، ونافذة الـ pH المناسبة.
+- السلوك الحراري: حرارة التحلل أو التفكك، التطاير، أثر الحرارة على الاستحلاب واللزوجة، وأين يجب التبريد قبل الإضافة.
+- ترتيب الإضافة: من يُذاب في من، ومتى يُضاف المستحلب أو المثبت أو الحافظ، ولماذا بهذا الترتيب.
+- بدائل الخامات والمذيبات المتوفرة فعلاً في السوق المصري باسمها التجاري، وأثر الاستبدال على القطبية والثبات.
+لا تخترع قيمة عددية غير معروفة (كثافة أو نقاء أو pH أو نسبة). إن كانت غير معروفة فقل ذلك صريحاً واذكر كيف تُقاس.
+
+أعد JSON فقط بدون أي نص قبله أو بعده بهذا الشكل:
 {"title":"","audit":[{"level":"ok|warn|danger","text":""}],"formula":[{"name":"","inci":"","pct":0,"func":"","price":0}],"sop":[{"step":"","temp":"","speed":"","wait":""}],"qc":{"ph":"","density":"","ppe":[""],"warnings":[""]}}
 السعر price بالجنيه المصري للكيلو وهو تقديري.`;
 
-const SYS_COMPAT=`أنت خبير توافق كيميائي. أجب JSON فقط بدون أي نص آخر: {"verdict":"safe|risky|danger","condition":"شرط الخلط الآمن وترتيب الإضافة أو الـ pH","reason":"السبب الكيميائي","alternative":"بديل متوفر في السوق المصري إن لزم"}`;
+const SYS_COMPAT=`أنت خبير توافق كيميائي ومتخصص مذيبات. أجب JSON فقط بدون أي نص آخر:
+{"verdict":"safe|risky|danger","condition":"شرط الخلط الآمن وترتيب الإضافة أو نافذة الـ pH","reason":"السبب الكيميائي بالميكانيكا (قطبية أو ذوبانية أو تأين أو تخلّب أو ترسيب أو حرارة)","order":"ترتيب الإضافة الصحيح خطوة بخطوة","ph_window":"نافذة pH الآمنة إن كانت معروفة، أو غير معروفة وتحتاج قياساً","signs":"علامات الخطر التي تُرى بالعين: ترسيب، تعكير، حرارة، غاز، تغير لون","alternative":"بديل متوفر في السوق المصري إن لزم"}
+اجعل السبب مبنياً على آلية لا على وصف عام. لا تخترع قيمة pH أو نسبة غير معروفة، وقل إنها تحتاج قياساً.`;
 
 const SYS_CHAT=`أنت دكتور كيميائي وخبير صياغة تركيبات ومذيبات في المعامل والمصانع (أسمدة ومخصبات، مستحضرات تجميل وعناية بالشعر، منظفات صناعية، وكيمياء عامة).
 أجب بالعربية بوضوح ودقة عالية كعالم وممارس عملي في آنٍ واحد:
 - اشرح "السبب الكيميائي والفيزيائي" (قطبية المذيب، الذوبانية، التأين، التخلّب، الترسيب، الـ pH، اللزوجة، الثبات الطوري).
-- وضّح "التطبيق العملي والبدائل" (ترتيب الإضافة، الحرارة، المذيبات والبدائل المتوفرة في السوق، واحتياطات الأمان).
+- فكّك الميكانيكا عند الحاجة: الترسيب الأيوني، تجاوز حد الذوبانية والتبلور، نقطة العكارة للمستحلبات غير الأيونية، انقلاب الأطوار، أثر الكهارل وماء الصنبور العسر، والتحلل الحراري.
+- وضّح "التطبيق العملي والبدائل" (ترتيب الإضافة، الحرارة، المذيبات والبدائل المتوفرة في السوق المصري بأسمائها التجارية، واحتياطات الأمان).
 - إذا أُرفقت صور: افحصها بصرياً وحدد المشاكل الظاهرة فقط، ولا تجزم بما لا تراه؛ وإن لم تكن الصورة كافية للحكم فقل ذلك واطلب الصورة البديلة المناسبة.
-- اربط إجابتك مباشرة بالتركيبة الحالية وبياناتها إذا كانت معروضة في السياق، وتجنب المقدمات الإنشائية الطويلة.`;
+- اربط إجابتك مباشرة بالتركيبة الحالية وبياناتها إذا كانت معروضة في السياق، وتجنب المقدمات الإنشائية الطويلة.
+- لا تخترع أرقاماً غير موجودة في السياق (كثافة أو نقاء أو pH أو نسبة)؛ إن كانت لازمة وغير معروفة فقل إنها تحتاج قياساً واذكر طريقة القياس.
+- إن كان السؤال ناقص البيانات، اسأل عن الناقص فقط في سطر واحد، ثم قدّم أفضل إجابة ممكنة بما هو متاح.`;
 
 const FORMULATION_TYPES=["EC","SC","SL","EW","ME","OTHER"];
 const INGREDIENT_TAGS=["water","ethylene_glycol_high_polar","incompatible_polar_solvents","solvent","water_insoluble_solvents","emulsifier","emulsifier_anionic","emulsifier_nonionic"];
@@ -1715,8 +1732,16 @@ function Drawer({open,onClose,side,title,icon,children}){
   </div>;
 }
 
-const CHAT_PROMPTS=["المذيبات والذوبانية","ترتيب الإضافة والـ pH","بدائل السوق المصري"];
-function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size}){
+const EMPTY_REPLY_MSG="لم يصل نص في هذه الرسالة. جرّب إعادة السؤال أو صياغته بشكل أوضح.";
+const CHAT_PROMPTS=[
+"اشرح لي قطبية المذيب والذوبانية في التركيبة المعروضة: من سيذوب في من، وما احتمال التعكير أو فصل الأطوار، وترتيب الإضافة الأمثل، وبدائل مذيبات متوفرة في السوق المصري.",
+"ما نافذة الـ pH المناسبة لهذه التركيبة، وكيف أرتّب الإضافة (حمض أو قلوي أو مستحلب أو حافظ) بحيث لا يتأين أو يترسّب شيء؟",
+"اقترح بدائل خامات ومذيبات متوفرة فعلاً في السوق المصري بنفس الوظيفة، واذكر أثر كل بديل على القطبية والثبات.",
+"المحلول تعكّر أو ظهر فيه ترسيب: ما الأسباب المحتملة بالترتيب من الأكثر شيوعاً، وكيف أفرّق بينها باختبار بسيط في المعمل؟",
+"أين يمكن أن يحدث تخلّب أو ترسيب أيوني في هذه التركيبة (كالسيوم أو فوسفات أو كبريتات أو معادن)، وهل أحتاج عامل تخلّب؟",
+"ما حدود الثبات الحراري لهذه التركيبة: أين أضيف المكوّنات الحساسة للحرارة، وما علامات التحلل أو التطاير التي أرصدها؟"
+];
+function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size,density}){
   const [msgs,setMsgs]=useState(()=>[
     {role:"assistant",text:"أهلاً بك يا هندسة. أنا معك كدكتور كيميائي وصياغة: اسألني في المذيبات والذوبانية، أو أسباب الترسيب والتعكير، أو ترتيب الإضافة والـ pH، أو ارفع صورة لأي تشغيلة لأحللها بصرياً."}
   ]);
@@ -1744,15 +1769,34 @@ function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size}){
   function buildContextPrompt(){
     const parts=["القطاع الحالي: "+sectorName(sector),"حجم التشغيلة المحدد: "+size+" لتر/كجم"];
     if(activeResult){
-      parts.push("التركيبة الحالية: "+activeResult.title);
-      if(Array.isArray(activeResult.formula)){
-        parts.push("مكونات التركيبة: "+activeResult.formula.map(r=>`${r.name} (${r.inci}) [${r.pct}%] — ${r.func}`).join(" | "));
+      const ftype=activeResult.formulation_type||"OTHER";
+      parts.push("التركيبة الحالية: "+activeResult.title+" — النوع الفيزيائي: "+ftype);
+      if(Array.isArray(activeResult.formula)&&activeResult.formula.length){
+        const total=activeResult.formula.reduce((a,r)=>a+(Number(r.pct)||0),0);
+        parts.push("مجموع النسب: "+total.toFixed(2)+"%"+((Math.abs(total-100)<0.01)?" (مطابق 100%)":" (لا يساوي 100%، الفرق "+(100-total).toFixed(2)+"%)"));
+        parts.push("مكونات التركيبة (الاسم | INCI | النسبة | الوظيفة | الدور | القطبية | الكثافة | النقاء):");
+        activeResult.formula.forEach((r,i)=>{
+          const bits=[r.name||"—",r.inci||"—",(Number(r.pct)||0)+"%",r.func||"—",ROLE_LABELS[r.role]||"غير محددة",POLARITY_LABELS[r.polarity]||"غير محدد"];
+          if(Number(r.density_g_per_ml)>0) bits.push("كثافة "+fmtNum(r.density_g_per_ml,3)+" جم/مل");
+          if(!r.purity_assumed&&Number(r.purity_percent)>0) bits.push("نقاء "+fmtNum(r.purity_percent,1)+"%");
+          parts.push("  "+(i+1)+") "+bits.join(" | "));
+        });
       }
       if(activeResult.qc?.ph) parts.push("الـ pH المستهدف: "+activeResult.qc.ph);
       if(activeResult.qc?.density) parts.push("الكثافة المتوقعة: "+activeResult.qc.density);
+      const dUser=Number(density);
+      if(dUser>0&&Math.abs(dUser-parseDensity(activeResult.qc?.density))>0.001) parts.push("الكثافة التي عدّلها المستخدم في جدول التركيبة: "+dUser.toFixed(2)+" كجم/لتر");
       if(Array.isArray(activeResult.audit)&&activeResult.audit.length){
         parts.push("ملاحظات التدقيق الحالية: "+activeResult.audit.map(a=>a.text).join(" / "));
       }
+      if(Array.isArray(activeResult.sop)&&activeResult.sop.length){
+        parts.push("خطوات الخلط الحالية: "+activeResult.sop.map((x,i)=>(i+1)+") "+x.step).join(" "));
+      }
+      try{
+        const g=validateFormulation((Number(size)||1)*1000,activeResult.formula,ftype,GUARDRAILS);
+        const bad=(g.checks||[]).filter(c=>c.status==="fail"||c.status==="warn");
+        if(bad.length) parts.push("فحوص بوابة التحقق غير الناجحة: "+bad.map(c=>(GUARD_STATUS_LABEL[c.status]||c.status)+" — "+c.label).join(" / "));
+      }catch(e){}
     }else{
       parts.push("لا توجد تركيبة مُحلّلة معروضة حالياً.");
     }
@@ -1796,7 +1840,7 @@ function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size}){
         : "";
       const prompt=buildContextPrompt()+"\n\nسجل الحوار الأخير:\n"+convo+imgInstr+"\n\nأجب على آخر سؤال بدقة كيميائية وعملية مباشرة.";
       const reply=await callRawAI(provider,apiKey,SYS_CHAT,prompt,sentImages.map(f=>({mime:f.mime,data:f.data})));
-      setMsgs([...nextMsgs,{role:"assistant",text:(reply||"").trim()||"لم يصل رد نصي، جرّب صياغة السؤال بشكل أوضح أو صورة أوضح."}]);
+      setMsgs([...nextMsgs,{role:"assistant",text:(reply||"").trim()||EMPTY_REPLY_MSG}]);
     }catch(ex){
       setErr(ex instanceof TypeError?"تعذّر الاتصال بالـ API. تأكد من فتح الموقع من GitHub Pages أو Vercel ومن صحة المفتاح.":(ex.message||"حدث خطأ أثناء الاتصال."));
     }
@@ -1804,9 +1848,12 @@ function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size}){
   }
 
   const QUICK=[
-    ["المذيبات والذوبانية",CHAT_PROMPTS[0]],
-    ["ترتيب الإضافة والـ pH",CHAT_PROMPTS[1]],
-    ["بدائل السوق المصري",CHAT_PROMPTS[2]]
+    ["المذيبات والذوبانية",0],
+    ["ترتيب الإضافة والـ pH",1],
+    ["بدائل السوق المصري",2],
+    ["تعكّر وترسيب",3],
+    ["التخلّب والأيونات",4],
+    ["الثبات الحراري",5]
   ];
 
   return <div className="fixed inset-0 z-50 noprint flex flex-col bg-[#0b1114]" style={{paddingTop:"env(safe-area-inset-top,0px)",paddingBottom:"env(safe-area-inset-bottom,0px)"}}>
@@ -1826,7 +1873,7 @@ function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size}){
       </div>
 
       <div className="px-3 pt-2.5 pb-2 flex flex-wrap gap-1.5 border-b border-[#1f2e33]/70">
-        {QUICK.map(([label,qp],idx)=><button key={idx} type="button" disabled={busy} onClick={()=>sendMsg(null,qp)} className="btn2 text-[11px] py-1 px-2 leading-snug">{label}</button>)}
+        {QUICK.map(([label,pi],idx)=><button key={idx} type="button" disabled={busy} onClick={()=>sendMsg(null,CHAT_PROMPTS[pi])} className="btn2 text-[11px] py-1 px-2 leading-snug">{label}</button>)}
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-2.5 text-sm">
@@ -1834,7 +1881,7 @@ function ChatModal({open,onClose,provider,apiKey,activeResult,sector,size}){
           {m.images&&m.images.length>0&&<div className="flex flex-wrap gap-1.5 mb-2">
             {m.images.map((src,j)=><img key={j} src={src} alt="صورة مرفقة" className="h-24 w-24 object-cover rounded-md"/>)}
           </div>}
-          {m.text}
+          {String(m.text||"").trim()||EMPTY_REPLY_MSG}
         </div>)}
         {busy&&<div className="text-xs text-[#e9b949] px-2">جاري التحليل الكيميائي وفحص الصور...</div>}
         {err&&<div className="text-xs text-[#e5604f] bg-[#1b1113] border border-[#4e2227] p-2 rounded-lg">{err}</div>}
@@ -1905,7 +1952,15 @@ function Compat({demo,provider,apiKey,a,setA,b,setB,out,setOut}){
     setBusy(true);
     try{
       const j=await askAI(provider,apiKey,SYS_COMPAT,"المادة الأولى: "+a+"\nالمادة الثانية: "+b);
-      setOut({v:j.verdict in VERDICT?j.verdict:"unknown",t:[j.reason,j.condition&&("شرط الخلط: "+j.condition),j.alternative&&("بديل: "+j.alternative)].filter(Boolean).join(" — "),src:"الذكاء الاصطناعي"});
+      const bits=[
+        j.reason,
+        j.condition&&("شرط الخلط: "+j.condition),
+        j.order&&("ترتيب الإضافة: "+j.order),
+        j.ph_window&&("نافذة الـ pH: "+j.ph_window),
+        j.signs&&("علامات الخطر: "+j.signs),
+        j.alternative&&("بديل: "+j.alternative)
+      ].filter(Boolean);
+      setOut({v:j.verdict in VERDICT?j.verdict:"unknown",t:bits.join(" — "),src:"الذكاء الاصطناعي"});
     }catch(e){setErr(e instanceof TypeError?"تعذّر الاتصال بالـ API من هذه الصفحة، ارفعها على GitHub Pages أو Vercel.":(e.message||"حدث خطأ"));}
     setBusy(false);
   }
